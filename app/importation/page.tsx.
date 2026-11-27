@@ -1,0 +1,229 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { createBrowserClient } from "@supabase/ssr";
+import {
+  genererModele,
+  importerNotes,
+  validerFichier,
+  TYPES,
+  type ResultatValidation,
+} from "@/lib/notes-import";
+
+type Option = { id: string; nom: string };
+
+export default function ImportationNotesPage() {
+  // Si vous avez déjà un client Supabase partagé, remplacez ces lignes par votre import
+  const sb = useMemo(
+    () =>
+      createBrowserClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+      ),
+    []
+  );
+
+  const [classes, setClasses] = useState<Option[]>([]);
+  const [matieres, setMatieres] = useState<Option[]>([]);
+  const [classeId, setClasseId] = useState("");
+  const [matiereId, setMatiereId] = useState("");
+  const [trimestres, setTrimestres] = useState<number[]>([]);
+  const [trimestre, setTrimestre] = useState("");
+  const [fichier, setFichier] = useState<File | null>(null);
+  const [validation, setValidation] = useState<ResultatValidation | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; texte: string } | null>(null);
+  const [occupe, setOccupe] = useState(false);
+
+  // Classes de l'établissement (filtrées par votre RLS)
+  useEffect(() => {
+    sb.from("classes")
+      .select("id, nom")
+      .order("nom")
+      .then(({ data }) => setClasses((data as Option[]) ?? []));
+  }, [sb]);
+
+  // Matières de la classe choisie
+  useEffect(() => {
+    setMatiereId("");
+    if (!classeId) return setMatieres([]);
+    sb.from("classes_matieres")
+      .select("matieres(id, nom)")
+      .eq("classe_id", classeId)
+      .then(({ data }) => {
+        const liste = (data ?? [])
+          .map((r: any) => r.matieres as Option)
+          .filter(Boolean)
+          .sort((a, b) => a.nom.localeCompare(b.nom));
+        setMatieres(liste);
+      });
+  }, [classeId, sb]);
+
+  // Périodes ouvertes de la classe contenue dans le fichier
+  useEffect(() => {
+    setTrimestre("");
+    setTrimestres([]);
+    if (!validation?.classeId) return;
+    (async () => {
+      const { data: c } = await sb
+        .from("classes")
+        .select("etablissement_id, annee_scolaire")
+        .eq("id", validation.classeId!)
+        .single();
+      if (!c) return;
+      const [{ data: t }, { data: cl }] = await Promise.all([
+        sb
+          .from("trimestres")
+          .select("numero")
+          .eq("etablissement_id", c.etablissement_id)
+          .eq("annee_scolaire", c.annee_scolaire)
+          .order("numero"),
+        sb
+          .from("clotures_classes")
+          .select("trimestre")
+          .eq("classe_id", validation.classeId!)
+          .eq("annee_scolaire", c.annee_scolaire),
+      ]);
+      const fermes = new Set((cl ?? []).map((x) => x.trimestre));
+      setTrimestres((t ?? []).map((x) => x.numero).filter((n) => !fermes.has(n)));
+    })();
+  }, [validation?.classeId, sb]);
+
+  async function onGenerer() {
+    setMessage(null);
+    setOccupe(true);
+    try {
+      await genererModele(sb, classeId, matiereId);
+    } catch (e: any) {
+      setMessage({ ok: false, texte: e.message });
+    } finally {
+      setOccupe(false);
+    }
+  }
+
+  async function onFichier(f: File | null) {
+    setFichier(f);
+    setValidation(null);
+    setMessage(null);
+    if (f) setValidation(await validerFichier(f));
+  }
+
+  async function onImporter() {
+    if (!validation || !trimestre) return;
+    setOccupe(true);
+    setMessage(null);
+    try {
+      const { data } = await sb.auth.getUser();
+      if (!data.user) throw new Error("Session expirée, reconnectez-vous.");
+      const r = await importerNotes(sb, validation, Number(trimestre), data.user.id);
+      setMessage({ ok: true, texte: `${r.importees} notes importées.` });
+      setFichier(null);
+      setValidation(null);
+    } catch (e: any) {
+      setMessage({ ok: false, texte: e.message });
+    } finally {
+      setOccupe(false);
+    }
+  }
+
+  const pret = !!validation && !validation.erreurs.length && !!trimestre && !occupe;
+  const champ = "w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base";
+
+  return (
+    <main className="mx-auto max-w-xl space-y-6 p-4">
+      <h1 className="text-2xl font-semibold text-slate-900">Importation des notes</h1>
+
+      <section className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
+        <h2 className="font-semibold text-slate-900">1. Générer le fichier modèle</h2>
+        <p className="text-sm text-slate-600">
+          Choisissez la classe et la matière. Le fichier contient la liste de vos élèves.
+        </p>
+        <select className={champ} value={classeId} onChange={(e) => setClasseId(e.target.value)}>
+          <option value="">Classe</option>
+          {classes.map((c) => (
+            <option key={c.id} value={c.id}>{c.nom}</option>
+          ))}
+        </select>
+        <select
+          className={champ}
+          value={matiereId}
+          onChange={(e) => setMatiereId(e.target.value)}
+          disabled={!classeId}
+        >
+          <option value="">Matière</option>
+          {matieres.map((m) => (
+            <option key={m.id} value={m.id}>{m.nom}</option>
+          ))}
+        </select>
+        <button
+          onClick={onGenerer}
+          disabled={!classeId || !matiereId || occupe}
+          className="w-full rounded-xl bg-slate-900 px-4 py-3 font-medium text-white disabled:opacity-40"
+        >
+          Générer le fichier modèle
+        </button>
+
+        <ul className="space-y-1 pt-2 text-sm text-slate-600">
+          {Object.entries(TYPES).map(([code, t]) => (
+            <li key={code}>
+              <span className="font-mono">type = {code}</span> : {t.label}
+            </li>
+          ))}
+          <li>Cellule vide : pas de note. Ne modifiez jamais la colonne « Ne pas toucher ».</li>
+        </ul>
+      </section>
+
+      <section className="rounded-2xl bg-white p-5 shadow-sm space-y-3">
+        <h2 className="font-semibold text-slate-900">2. Importer les notes</h2>
+        <label className="flex min-h-32 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-400 p-4 text-center text-sm text-slate-600">
+          {fichier ? fichier.name : "Touchez pour choisir un fichier CSV, XLS ou XLSX"}
+          <input
+            type="file"
+            accept=".csv,.xls,.xlsx"
+            className="hidden"
+            onChange={(e) => onFichier(e.target.files?.[0] ?? null)}
+          />
+        </label>
+
+        {validation && validation.erreurs.length > 0 && (
+          <div className="rounded-xl bg-red-50 p-3 text-sm text-red-800">
+            <p className="font-medium">{validation.erreurs.length} erreur(s) à corriger :</p>
+            <ul className="mt-1 list-disc space-y-1 pl-5">
+              {validation.erreurs.slice(0, 15).map((e, i) => (
+                <li key={i}>{e}</li>
+              ))}
+            </ul>
+            {validation.erreurs.length > 15 && <p className="mt-1">… et {validation.erreurs.length - 15} autres.</p>}
+          </div>
+        )}
+
+        {validation && !validation.erreurs.length && (
+          <>
+            <p className="text-sm text-emerald-700">
+              {validation.lignes.length} élèves, {validation.lignes.reduce((s, l) => s + l.notes.length, 0)} notes prêtes.
+            </p>
+            <select className={champ} value={trimestre} onChange={(e) => setTrimestre(e.target.value)}>
+              <option value="">Période</option>
+              {trimestres.map((n) => (
+                <option key={n} value={n}>Trimestre {n}</option>
+              ))}
+            </select>
+          </>
+        )}
+
+        <button
+          onClick={onImporter}
+          disabled={!pret}
+          className="w-full rounded-xl bg-orange-500 px-4 py-3 font-medium text-white disabled:opacity-40"
+        >
+          Importer les notes
+        </button>
+      </section>
+
+      {message && (
+        <p className={`rounded-xl p-3 text-sm ${message.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-800"}`}>
+          {message.texte}
+        </p>
+      )}
+    </main>
+  );
+}

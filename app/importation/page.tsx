@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { usePeriodes } from '@/components/periodes';
 import {
@@ -15,6 +16,7 @@ type Matiere = { id: string; nom: string };
 
 export default function ImportationNotesPage() {
   const supabase = createClient();
+  const router = useRouter();
   const { numeros, libelle } = usePeriodes();
 
   const [userId, setUserId] = useState('');
@@ -134,6 +136,13 @@ export default function ImportationNotesPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-5 p-4">
+      <button
+        type="button"
+        onClick={() => router.back()}
+        className="rounded-full border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-700"
+      >
+        ← Retour
+      </button>
       <h1 className="text-xl font-bold">Importation des notes</h1>
 
       {message && (

@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client';
 import { useLangue } from '@/lib/i18n/provider';
 import SelecteurLangue from '@/components/selecteur-langue';
 import EspaceSelecteur from '@/components/espace-selecteur';
+import TransfertBell from '@/components/transfert-bell';
 import Avatar from '@/components/avatar';
 import MenuUtilisateur from '@/components/menu-utilisateur';
 import { useEspace } from '@/lib/use-espace';
@@ -53,6 +54,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: 'Examens', href: '/chef/examens', icon: '📝' },
       { label: 'Bulletins', href: '/chef/bulletins', icon: '📄' },
       { label: 'Importer des notes', href: '/importation', icon: '📥' },
+      { label: 'Transferts', href: '/transferts', icon: '🔁' },
       { label: 'Modèle de bulletin', href: '/direction/modele-bulletin', icon: '🎨' },
       { label: 'Clôture et conseil de classe', href: '/direction/cloture', icon: '🔒' },
       { label: 'Études universitaires', href: '/direction/universite', icon: '🎓' },
@@ -299,6 +301,7 @@ export default function DirecteurLayout({ children }: { children: React.ReactNod
           <div className="flex-1 min-w-0">
             <div className="text-xs text-neutral-400 truncate">{etablissementNom}</div>
           </div>
+          <TransfertBell />
           <EspaceSelecteur />
           <SelecteurLangue />
           <MenuUtilisateur parametresHref="/directeur/profil" />

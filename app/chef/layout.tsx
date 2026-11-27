@@ -1,4 +1,4 @@
-'use client';
+,'use client';
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
@@ -40,6 +40,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: 'Grille horaire', href: '/direction/emploi-du-temps/grille', icon: '⏰' },
       { label: 'Examens', href: '/chef/examens', icon: '📝' },
       { label: 'Bulletins', href: '/chef/bulletins', icon: '📄' },
+      { label: 'Importer des notes', href: '/importation', icon: '📥' },
       { label: 'Clôture et conseil', href: '/direction/cloture', icon: '🔒' },
     ],
   },

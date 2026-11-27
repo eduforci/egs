@@ -6,6 +6,7 @@ import { useLangue } from '@/lib/i18n/provider';
 // Barre de navigation commune à toutes les pages de l'espace enseignant.
 // Liens simples (<a>) : ils fonctionnent aussi sans Internet grâce au mode hors ligne.
 const LIENS = [
+  { href: '/importation', libelle: 'Importer des notes', prefixes: ['/importation'] },
   { href: '/prof/dashboard', libelle: 'Accueil', prefixes: ['/prof'] },
   { href: '/enseignant/appel', libelle: 'Appel', prefixes: ['/enseignant/appel'] },
   {

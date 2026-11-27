@@ -5,10 +5,10 @@ export const NB_NOTES = 5;
 export const COL_ID = "Ne pas toucher";
 
 // Codes du fichier -> enum type_note de EGS (devoir, composition, interrogation, examen, essai)
-export const TYPES: Record<number, { type_note: string; bareme: number; label: string; coefDefaut: number }> = {
-  1: { type_note: "interrogation", bareme: 10, label: "Interrogation / 10", coefDefaut: 1 },
-  2: { type_note: "interrogation", bareme: 20, label: "Interrogation / 20", coefDefaut: 1 },
-  3: { type_note: "devoir", bareme: 20, label: "Devoir surveillé", coefDefaut: 2 },
+export const TYPES: Record<number, { type_note: string; categorie: string; bareme: number; label: string; coefDefaut: number }> = {
+  1: { type_note: "interrogation", categorie: "sur10", bareme: 10, label: "Interrogation / 10", coefDefaut: 1 },
+  2: { type_note: "interrogation", categorie: "sur20_coef1", bareme: 20, label: "Interrogation / 20", coefDefaut: 1 },
+  3: { type_note: "devoir", categorie: "sur20_coef2", bareme: 20, label: "Devoir surveillé", coefDefaut: 2 },
 };
 
 export type LigneImport = {
@@ -169,6 +169,7 @@ export async function importerNotes(
       trimestre,
       annee_scolaire: annee,
       type_note: t.type_note,
+      categorie: t.categorie,
       bareme_max: t.bareme,
       libelle,
     };

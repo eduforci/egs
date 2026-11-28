@@ -43,6 +43,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: 'Élèves', href: '/chef/eleves', icon: '🎓' },
       { label: 'Enseignants', href: '/chef/enseignants', icon: '🧑‍🏫' },
       { label: 'Répartir en classes', href: '/chef/eleves/repartition', icon: '🔀' },
+{ label: 'Répartition automatique', href: '/chef/eleves/repartition-auto', icon: '⚖️' },
       { label: 'Parents', href: '/chef/parents', icon: '👨‍👩‍👧' },
       { label: 'Personnel', href: '/chef/personnel', icon: '🧑‍💼' },
       { label: 'Emploi du temps', href: '/direction/emploi-du-temps', icon: '📅' },

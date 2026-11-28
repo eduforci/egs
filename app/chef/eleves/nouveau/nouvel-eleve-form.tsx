@@ -8,13 +8,13 @@ export default function NouvelEleveForm({ classes }: { classes: Classe[] }) {
   const [nom, setNom] = useState("");
   const [prenom, setPrenom] = useState("");
   const [matricule, setMatricule] = useState("");
-  const [classeId, setClasseId] = useState(classes[0]?.id ?? "");
+  const [classeId, setClasseId] = useState(classes[0]?.id ?? ""); // "" = en attente
   const [dateNaissance, setDateNaissance] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [resultat, setResultat] = useState<{ matricule: string; motDePasse: string; provisoire: boolean } | null>(null);
+  const [resultat, setResultat] = useState<{ matricule: string; motDePasse: string; provisoire: boolean; enAttente: boolean } | null>(null);
   const [copie, setCopie] = useState(false);
-  
+
   // PHOTO
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string>("");
@@ -31,8 +31,8 @@ export default function NouvelEleveForm({ classes }: { classes: Classe[] }) {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!nom.trim() || !prenom.trim() || !classeId) {
-      setError("Nom, prénom et classe sont obligatoires."); return;
+    if (!nom.trim() || !prenom.trim()) {
+      setError("Nom et prénom sont obligatoires."); return;
     }
     setLoading(true);
     try {
@@ -47,7 +47,7 @@ export default function NouvelEleveForm({ classes }: { classes: Classe[] }) {
         photo_url = data.publicUrl;
       }
 
-      // 2. Créer élève via ton API existante
+      // 2. Créer élève via l'API existante (classe_id = null : élève en attente)
       const res = await fetch("/api/eleves", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -55,22 +55,20 @@ export default function NouvelEleveForm({ classes }: { classes: Classe[] }) {
           nom: nom.trim(),
           prenom: prenom.trim(),
           matricule: matricule.trim() || undefined,
-          classe_id: classeId,
+          classe_id: classeId || null,
           date_naissance: dateNaissance || null,
-          photo_url: photo_url, // <-- NOUVEAU
+          photo_url: photo_url,
         }),
       });
       const data = await res.json();
       if (!res.ok) { setError(data.error || "Erreur"); return; }
-      setResultat({ matricule: data.matricule, motDePasse: data.motDePasse, provisoire: data.provisoire });
+      setResultat({ matricule: data.matricule, motDePasse: data.motDePasse, provisoire: data.provisoire, enAttente: !classeId });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erreur réseau.");
     } finally {
       setLoading(false);
     }
   }
-
-  // ... garde tes fonctions reinitialiser() et copierIdentifiants() identiques ...
 
   function reinitialiser() {
     setNom(""); setPrenom(""); setMatricule(""); setDateNaissance(""); setFile(null); setPreview(""); setResultat(null); setError(null); setCopie(false);
@@ -80,10 +78,15 @@ export default function NouvelEleveForm({ classes }: { classes: Classe[] }) {
     try { await navigator.clipboard.writeText(texte); setCopie(true); } catch {}
   }
 
-  if (resultat) { /* ... ton même JSX résultat ... */ 
+  if (resultat) {
     return (
       <main className="p-8 max-w-lg mx-auto">
         <h1 className="font-display text-2xl font-semibold mb-1">Élève créé avec succès</h1>
+        {resultat.enAttente && (
+          <p className="text-sm text-amber-700 mb-3">
+            Élève en attente de classe. Utilisez la <a href="/repartition" className="underline">répartition automatique</a> pour le placer.
+          </p>
+        )}
         <div className="bg-white border rounded-xl p-5 space-y-3 mb-4">
           <div><span className="text-xs uppercase text-neutral-500">Identifiant</span><p className="font-mono text-lg font-semibold">{resultat.matricule}</p></div>
           <div><span className="text-xs uppercase text-neutral-500">Mot de passe temporaire</span><p className="font-mono text-lg font-semibold">{resultat.motDePasse}</p></div>
@@ -100,7 +103,6 @@ export default function NouvelEleveForm({ classes }: { classes: Classe[] }) {
     <main className="p-8 max-w-lg mx-auto">
       <h1 className="font-display text-2xl font-semibold mb-1">Créer un compte élève</h1>
       <form onSubmit={handleSubmit} className="bg-white border rounded-xl p-5 space-y-4">
-        {/* PHOTO - NOUVEAU BLOC */}
         <div>
           <label className="block text-sm font-medium mb-1">Photo <span className="text-neutral-400">(optionnel)</span></label>
           <div className="flex items-center gap-4">
@@ -113,7 +115,8 @@ export default function NouvelEleveForm({ classes }: { classes: Classe[] }) {
         <div><label className="block text-sm font-medium mb-1">Nom</label><input type="text" value={nom} onChange={(e) => setNom(e.target.value)} className="w-full border rounded-lg p-2.5" required /></div>
         <div><label className="block text-sm font-medium mb-1">Prénom</label><input type="text" value={prenom} onChange={(e) => setPrenom(e.target.value)} className="w-full border rounded-lg p-2.5" required /></div>
         <div><label className="block text-sm font-medium mb-1">Classe</label>
-          <select value={classeId} onChange={(e) => setClasseId(e.target.value)} className="w-full border rounded-lg p-2.5" required>
+          <select value={classeId} onChange={(e) => setClasseId(e.target.value)} className="w-full border rounded-lg p-2.5">
+            <option value="">En attente (répartir plus tard)</option>
             {classes.map((c) => (<option key={c.id} value={c.id}>{c.nom} ({c.niveau})</option>))}
           </select>
         </div>

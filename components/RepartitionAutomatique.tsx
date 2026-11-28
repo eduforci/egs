@@ -3,9 +3,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { createBrowserClient } from "@supabase/ssr";
 import * as XLSX from "xlsx";
+import { useEspace } from "@/lib/use-espace";
 import { repartir, sexeDe, type ClasseRepartie, type EleveAttente } from "@/lib/repartition";
 
-type Classe = { id: string; nom: string; niveau: string | null; serie: string | null };
+type Classe = {
+  id: string;
+  nom: string;
+  niveau: string | null;
+  serie: string | null;
+  cycle: string | null;
+  type_enseignement: string | null;
+};
 
 // Lit toutes les lignes, 1000 par 1000 (limite de Supabase)
 async function toutLire<T>(
@@ -33,6 +41,7 @@ export default function RepartitionAutomatique() {
     []
   );
 
+  const { classeVisible } = useEspace();
   const [etab, setEtab] = useState<string | null>(null);
   const [classes, setClasses] = useState<Classe[]>([]);
   const [attente, setAttente] = useState<EleveAttente[]>([]);
@@ -60,7 +69,7 @@ export default function RepartitionAutomatique() {
 
     const { data: cl } = await sb
       .from("classes")
-      .select("id, nom, niveau, serie")
+      .select("id, nom, niveau, serie, cycle, type_enseignement")
       .eq("etablissement_id", me.etablissement_id)
       .eq("annee_scolaire", e?.annee_scolaire_active ?? "")
       .order("nom");
@@ -84,8 +93,16 @@ export default function RepartitionAutomatique() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const niveaux = useMemo(
-    () => Array.from(new Set(classes.map((c) => c.niveau).filter(Boolean) as string[])),
-    [classes]
+    () =>
+      Array.from(
+        new Set(
+          classes
+            .filter((c) => classeVisible(c.cycle, c.type_enseignement, c.niveau ?? ""))
+            .map((c) => c.niveau)
+            .filter(Boolean) as string[]
+        )
+      ).sort(),
+    [classes, classeVisible]
   );
   const series = useMemo(
     () => Array.from(new Set(classes.filter((c) => c.niveau === niveau).map((c) => c.serie ?? ""))),

@@ -33,15 +33,16 @@ function genererJetonEmail() {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    // AJOUT ICI : photo_url
     const { nom, prenom, matricule, classe_id, date_naissance, photo_url } = body ?? {};
 
-    if (!nom || !prenom || !classe_id) {
+    // MODIF : la classe est facultative (classe_id vide = élève en attente de répartition)
+    if (!nom || !prenom) {
       return NextResponse.json(
-        { error: "Nom, prénom et classe sont obligatoires." },
+        { error: "Nom et prénom sont obligatoires." },
         { status: 400 }
       );
     }
+    const enAttente = !classe_id;
 
     const matriculeNettoye = matricule ? matricule.toString().trim() : "";
     const aUnMatricule = matriculeNettoye.length > 0;
@@ -71,14 +72,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Aucun établissement associé à votre compte." }, { status: 400 });
     }
 
-    const { data: classe, error: classeError } = await supabase
-      .from("classes")
-      .select("id, etablissement_id")
-      .eq("id", classe_id)
-      .single();
+    // MODIF : on ne vérifie la classe que si elle est fournie
+    if (!enAttente) {
+      const { data: classe, error: classeError } = await supabase
+        .from("classes")
+        .select("id, etablissement_id")
+        .eq("id", classe_id)
+        .single();
 
-    if (classeError || !classe || classe.etablissement_id !== profile.etablissement_id) {
-      return NextResponse.json({ error: "Classe invalide pour votre établissement." }, { status: 400 });
+      if (classeError || !classe || classe.etablissement_id !== profile.etablissement_id) {
+        return NextResponse.json({ error: "Classe invalide pour votre établissement." }, { status: 400 });
+      }
     }
 
     const aujourdHui = new Date().toISOString().slice(0, 10);
@@ -147,17 +151,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: profileInsertError.message }, { status: 500 });
     }
 
-    // MODIF ICI : ajout photo_url
     const { error: eleveError } = await admin.from("eleves").insert({
       id: userId,
       etablissement_id: profile.etablissement_id,
-      classe_id,
+      classe_id: enAttente ? null : classe_id, // MODIF : null = en attente de répartition
       matricule: aUnMatricule ? matriculeNettoye : null,
       date_naissance: date_naissance || null,
       statut: "actif",
       nom,
       prenom,
-      photo_url: photo_url || null, // <-- C'EST LA LIGNE QUI MANQUAIT
+      photo_url: photo_url || null,
     });
 
     if (eleveError) {
@@ -173,13 +176,14 @@ export async function POST(request: NextRequest) {
       cibleType: "eleve",
       cibleId: userId,
       cibleLibelle: `${prenom} ${nom}`,
-      details: { identifiant, provisoire: !aUnMatricule, photo_url },
+      details: { identifiant, provisoire: !aUnMatricule, photo_url, en_attente: enAttente },
     });
 
     return NextResponse.json({
       matricule: identifiant,
       motDePasse,
       provisoire: !aUnMatricule,
+      enAttente,
       anneeScolaire: anneeScolaire.libelle,
     });
   } catch (error) {

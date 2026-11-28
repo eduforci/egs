@@ -33,7 +33,7 @@ function genererJetonEmail() {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { nom, prenom, matricule, classe_id, date_naissance, photo_url } = body ?? {};
+    const { nom, prenom, matricule, classe_id, date_naissance, photo_url, niveau_attente, serie_attente } = body ?? {};
 
     // MODIF : la classe est facultative (classe_id vide = élève en attente de répartition)
     if (!nom || !prenom) {
@@ -43,6 +43,9 @@ export async function POST(request: NextRequest) {
       );
     }
     const enAttente = !classe_id;
+    if (enAttente && !niveau_attente) {
+      return NextResponse.json({ error: "Choisissez le niveau de l'élève." }, { status: 400 });
+    }
 
     const matriculeNettoye = matricule ? matricule.toString().trim() : "";
     const aUnMatricule = matriculeNettoye.length > 0;
@@ -155,6 +158,8 @@ export async function POST(request: NextRequest) {
       id: userId,
       etablissement_id: profile.etablissement_id,
       classe_id: enAttente ? null : classe_id, // MODIF : null = en attente de répartition
+      niveau_attente: enAttente ? niveau_attente : null,
+      serie_attente: enAttente ? serie_attente || null : null,
       matricule: aUnMatricule ? matriculeNettoye : null,
       date_naissance: date_naissance || null,
       statut: "actif",
@@ -176,7 +181,7 @@ export async function POST(request: NextRequest) {
       cibleType: "eleve",
       cibleId: userId,
       cibleLibelle: `${prenom} ${nom}`,
-      details: { identifiant, provisoire: !aUnMatricule, photo_url, en_attente: enAttente },
+      details: { identifiant, provisoire: !aUnMatricule, photo_url, en_attente: enAttente, niveau_attente, serie_attente },
     });
 
     return NextResponse.json({

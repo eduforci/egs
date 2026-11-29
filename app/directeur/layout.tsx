@@ -304,7 +304,7 @@ export default function DirecteurLayout({ children }: { children: React.ReactNod
           <div className="flex-1 min-w-0">
             <div className="text-xs text-neutral-400 truncate">{etablissementNom}</div>
           </div>
-          <TransfertBell />
+          {menuVisible('/transferts', visibles, pret) && <TransfertBell />}
           <EspaceSelecteur />
           <SelecteurLangue />
           <MenuUtilisateur parametresHref="/directeur/profil" />

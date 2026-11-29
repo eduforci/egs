@@ -111,6 +111,8 @@ const NAV_GROUPS: NavGroup[] = [
     titre: 'REMONTÉE · SECONDAIRE',
     items: [
       { label: 'DESPS', href: '/directeur-etudes/desps', icon: '📈' },
+{ label: 'Transmission DESPS', href: '/direction/transmission-desps', icon: '🛡️' },
+{ label: 'Notes transmises', href: '/direction/notes-transmises', icon: '📨' },
       { label: 'Moyennes (suivi CIO)', href: '/direction/cio', icon: '🚦' },
     ],
   },

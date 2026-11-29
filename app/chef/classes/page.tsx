@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { useEspace } from '@/lib/use-espace';
 import { ESPACES, FORMULES_SUPERIEUR, CYCLES_LABEL, TYPES_LABEL, espaceDef, inferCycle } from '@/lib/espaces';
+import { validerNouvelleClasse } from '@/lib/classes-regles';
 
 type Classe = {
   id: string;
@@ -237,6 +238,13 @@ export default function ClassesPage() {
       return;
     }
 
+    // Règles : niveau normalisé, séries autorisées, pas de doublon
+    const verif = validerNouvelleClasse({ nom, niveau, serie, typeEnseignement }, classes);
+    if (verif.erreur) {
+      setError(verif.erreur);
+      return;
+    }
+
     setSaving(true);
     setError(null);
     setSucces(null);
@@ -246,9 +254,9 @@ export default function ClassesPage() {
       .insert({
         etablissement_id: etablissementId,
         nom: nom.trim(),
-        niveau: niveau.trim(),
+        niveau: verif.niveau,
         cycle: cycle || null,
-        serie: serie.trim() || null,
+        serie: verif.serie,
         annee_scolaire: anneeActive,
         // Envoyé seulement s'il n'est pas « général » : rien ne change tant que le SQL n'est pas installé
         ...((filtrer || formuleActive) && typeEnseignement !== 'general' ? { type_enseignement: typeEnseignement } : {}),
@@ -518,14 +526,14 @@ export default function ClassesPage() {
                   <option key={c.id} value={c.id}>{c.nom}</option>
                 ))}
               </select>
-            )}
+   )}
 
             {matieresEtablissement.length === 0 ? (
               <p className="text-xs text-gray-400">
                 Aucune matière n'existe encore pour cet établissement. Tu pourras en créer depuis
                 la page "Matières" d'une classe.
               </p>
-    ) : (
+            ) : (
               <div className="border rounded-md divide-y max-h-64 overflow-y-auto">
                 {matieresEtablissement.map((m) => {
                   const sel = selection[m.id] ?? { checked: false, coefficient: m.coefficient_defaut ?? 1 };

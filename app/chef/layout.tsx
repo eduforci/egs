@@ -233,7 +233,7 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
           <div className="flex-1 min-w-0">
             <div className="text-xs text-neutral-400 truncate">{etablissementNom}</div>
           </div>
-          <TransfertBell />
+          {menuVisible('/transferts', visibles, pret) && <TransfertBell />}
           <EspaceSelecteur />
           <SelecteurLangue />
           <MenuUtilisateur parametresHref="/chef/profil" />

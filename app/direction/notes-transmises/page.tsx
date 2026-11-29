@@ -60,6 +60,7 @@ export default function NotesTransmisesPage() {
   const [classes, setClasses] = useState<Map<string, string>>(new Map());
   const [matieres, setMatieres] = useState<Map<string, string>>(new Map());
   const [coefMat, setCoefMat] = useState<Map<string, number>>(new Map()); // classe|matiere -> coefficient
+  const [coefDef, setCoefDef] = useState<Map<string, number>>(new Map()); // matiere -> coefficient par défaut
   const [filtreClasse, setFiltreClasse] = useState('');
 
   // Mode et année active
@@ -105,16 +106,23 @@ export default function NotesTransmisesPage() {
       setClasses(cm);
 
       const mm = new Map<string, string>();
+      const cd = new Map<string, number>();
       for (const lot of lots(idsMatieres, 100)) {
-        const { data: d } = await sb.from('matieres').select('id, nom').in('id', lot);
-        (d || []).forEach((m: Nom) => mm.set(m.id, m.nom));
+        const { data: d } = await sb.from('matieres').select('id, nom, coefficient_defaut').in('id', lot);
+        (d || []).forEach((m: any) => {
+          mm.set(m.id, m.nom);
+          if (m.coefficient_defaut !== null && m.coefficient_defaut !== undefined) cd.set(m.id, Number(m.coefficient_defaut));
+        });
       }
       setMatieres(mm);
+      setCoefDef(cd);
 
       const co = new Map<string, number>();
       if (idsClasses.length) {
         const { data: d } = await sb.from('classes_matieres').select('classe_id, matiere_id, coefficient').in('classe_id', idsClasses);
-        (d || []).forEach((c: any) => co.set(`${c.classe_id}|${c.matiere_id}`, Number(c.coefficient) || 1));
+        (d || []).forEach((c: any) => {
+          if (c.coefficient !== null && c.coefficient !== undefined) co.set(`${c.classe_id}|${c.matiere_id}`, Number(c.coefficient));
+        });
       }
       setCoefMat(co);
     } catch (e: any) {
@@ -132,6 +140,7 @@ export default function NotesTransmisesPage() {
   const parEleve = useMemo(() => {
     const m = new Map<string, { eleve_id: string; classe_id: string; mat: Map<string, number>; general: number | null }>();
     for (const l of lignes) {
+      if (l.moyenne === null || l.moyenne === undefined) continue;
       const cle = l.eleve_id;
       if (!m.has(cle)) m.set(cle, { eleve_id: l.eleve_id, classe_id: l.classe_id, mat: new Map(), general: null });
       m.get(cle)!.mat.set(l.matiere_id, Number(l.moyenne));
@@ -140,14 +149,14 @@ export default function NotesTransmisesPage() {
       let somme = 0;
       let coefs = 0;
       v.mat.forEach((moy, mid) => {
-        const c = coefMat.get(`${v.classe_id}|${mid}`) ?? 1;
+        const c = coefMat.get(`${v.classe_id}|${mid}`) ?? coefDef.get(mid) ?? 1; // même règle que le bulletin
         somme += moy * c;
         coefs += c;
       });
-      v.general = coefs ? Math.round((somme / coefs) * 100) / 100 : null;
+      v.general = coefs ? somme / coefs : null;
     });
     return Array.from(m.values());
-  }, [lignes, coefMat]);
+  }, [lignes, coefMat, coefDef]);
 
   const liste = useMemo(() => {
     const nomE = (id: string) => `${eleves.get(id)?.nom ?? ''} ${eleves.get(id)?.prenom ?? ''}`;
@@ -330,8 +339,8 @@ export default function NotesTransmisesPage() {
 
           <p className="text-[11px] text-gray-500">
             Format interne EGS : l'envoi automatique à la DESPS n'existe pas encore, ce fichier sert au dépôt manuel.
-            Moyenne d'une matière : chaque note ramenée sur 20, pondérée par son coefficient. Moyenne générale : pondérée par le
-            coefficient de chaque matière.
+            Mêmes formules que les bulletins : chaque note ramenée sur 20 et pondérée par son coefficient pour la moyenne d'une matière,
+            puis moyenne générale pondérée par le coefficient de chaque matière.
           </p>
         </>
       )}

@@ -1,6 +1,9 @@
 // Source unique : quels menus (et pages) sont réservés à quels espaces de travail.
 // Un lien absent de cette liste est COMMUN : visible pour tous les espaces.
 // Pour corriger la visibilité d'un menu, il suffit de modifier la ligne correspondante ici.
+//
+// Rappel : « secondaire » regroupe le collège, le lycée général, technique et professionnel.
+// Le supérieur (grandes écoles, université) est un espace à part.
 import type { EspaceCode } from '@/lib/espaces';
 
 const CYCLES_SCOLAIRES: EspaceCode[] = ['maternelle', 'primaire', 'secondaire'];
@@ -9,23 +12,33 @@ const SUPERIEUR: EspaceCode[] = ['superieur'];
 
 export const ROUTES_PAR_ESPACE: Record<string, EspaceCode[]> = {
   // Cycles scolaires (tout sauf supérieur)
-  '/chef/examens': CYCLES_SCOLAIRES,
   '/chef/bulletins': CYCLES_SCOLAIRES,
   '/direction/modele-bulletin': CYCLES_SCOLAIRES,
   '/direction/cloture': CYCLES_SCOLAIRES,
   '/directeur/notes-validation': CYCLES_SCOLAIRES,
-  '/directeur/resultats': CYCLES_SCOLAIRES,
   '/directeur/bulletins': CYCLES_SCOLAIRES,
 
   // Aussi utile en maternelle et en primaire (CP1 A, CP1 B...) : tous les cycles scolaires
   '/chef/eleves/repartition': CYCLES_SCOLAIRES,
+  '/chef/eleves/repartition-auto': CYCLES_SCOLAIRES,
+  '/repartition': CYCLES_SCOLAIRES,
+  '/importation': CYCLES_SCOLAIRES, // import des notes par fichier
 
-  // Secondaire uniquement : volumes horaires officiels, orientation (CIO), statistiques DESPS et AGFNE.
-  // Le primaire et la maternelle relèvent d'autres structures pour ces suivis officiels.
+  // Secondaire uniquement (général, technique, professionnel) :
+  // examens, résultats, absences, transferts entre établissements,
+  // volumes horaires officiels, orientation (CIO), statistiques DESPS et AGFNE,
+  // transmission directe des notes à la DESPS.
+  // Le primaire, la maternelle et le supérieur relèvent d'autres structures pour ces suivis.
+  '/chef/examens': SECONDAIRE,
+  '/directeur/resultats': SECONDAIRE,
+  '/directeur/absences': SECONDAIRE,
+  '/transferts': SECONDAIRE,
   '/direction/planning': SECONDAIRE,
   '/direction/cio': SECONDAIRE,
   '/directeur-etudes/desps': SECONDAIRE,
   '/directeur-etudes/agfne': SECONDAIRE,
+  '/direction/transmission-desps': SECONDAIRE,
+  '/direction/notes-transmises': SECONDAIRE,
 
   // Remontée officielle : une section par cycle
   '/direction/remontee/maternelle': ['maternelle'],

@@ -42,6 +42,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: 'Grille horaire', href: '/direction/emploi-du-temps/grille', icon: '⏰' },
       { label: 'Examens', href: '/chef/examens', icon: '📝' },
       { label: 'Bulletins', href: '/chef/bulletins', icon: '📄' },
+      { label: 'Bilan annuel par matière', href: '/impressions/bilan-annuel', icon: '🖨️' },
       { label: 'Importer des notes', href: '/importation', icon: '📥' },
       { label: 'Transferts', href: '/transferts', icon: '🔁' },
       { label: 'Clôture et conseil', href: '/direction/cloture', icon: '🔒' },

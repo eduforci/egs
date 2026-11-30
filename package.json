@@ -18,6 +18,9 @@
     "jspdf": "^2.5.2",
     "jspdf-autotable": "^3.8.4",
     "xlsx": "^0.18.5",
+"exceljs": "^4.4.0",
+"jspdf": "^2.5.2",
+"jspdf-autotable": "^3.8.4",
     "recharts": "^2.12.7"
   },
   "devDependencies": {

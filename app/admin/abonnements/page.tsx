@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { typeEtablissement, type TypeEtabInfo } from "@/lib/type-etablissement";
 
 type Etab = {
   id: string;
@@ -12,7 +13,21 @@ type Etab = {
   statut: "actif" | "en_attente" | "suspendu" | "expire";
   date_debut_abonnement: string | null;
   date_fin_abonnement: string | null;
+  espaces_actifs: string[] | null;
+  cycles_actifs: string[] | null;
+  formule_secondaire: string | null;
+  formule_superieur: string | null;
+  type_etablissement: string | null;
 };
+
+const FILTRES_TYPE: { code: "tous" | TypeEtabInfo["categorie"]; label: string }[] = [
+  { code: "tous", label: "Tous types" },
+  { code: "groupe", label: "Groupe scolaire" },
+  { code: "maternelle", label: "Maternelle" },
+  { code: "primaire", label: "Primaire" },
+  { code: "secondaire", label: "Collège / Lycée" },
+  { code: "superieur", label: "Supérieur" },
+];
 
 const LABELS: Record<Etab["statut"], string> = {
   actif: "Actif",
@@ -32,6 +47,7 @@ export default function AbonnementsPage() {
   const [liste, setListe] = useState<Etab[]>([]);
   const [recherche, setRecherche] = useState("");
   const [filtre, setFiltre] = useState<"tous" | Etab["statut"]>("tous");
+  const [filtreType, setFiltreType] = useState<"tous" | TypeEtabInfo["categorie"]>("tous");
   const [chargement, setChargement] = useState(true);
   const [occupe, setOccupe] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -83,12 +99,14 @@ export default function AbonnementsPage() {
     const q = recherche.trim().toLowerCase();
     return liste.filter((e) => {
       if (filtre !== "tous" && e.statut !== filtre) return false;
+      const t = typeEtablissement(e);
+      if (filtreType !== "tous" && t.categorie !== filtreType) return false;
       if (!q) return true;
-      return [e.nom, e.ville, e.code_etablissement, e.code_drena]
+      return [e.nom, e.ville, e.code_etablissement, e.code_drena, t.label]
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(q));
     });
-  }, [liste, recherche, filtre]);
+  }, [liste, recherche, filtre, filtreType]);
 
   const compte = (s: Etab["statut"]) => liste.filter((e) => e.statut === s).length;
 
@@ -131,6 +149,21 @@ export default function AbonnementsPage() {
         ))}
       </div>
 
+      <div className="mb-4 flex flex-wrap gap-2">
+        {FILTRES_TYPE.map((f) => (
+          <button
+            key={f.code}
+            type="button"
+            onClick={() => setFiltreType(f.code)}
+            className={`rounded-full border px-3 py-1 text-xs font-medium ${
+              filtreType === f.code ? "border-blue-700 bg-blue-700 text-white" : "bg-white text-neutral-700"
+            }`}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
       {erreur && <div className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{erreur}</div>}
       {info && <div className="mb-3 rounded-lg bg-green-50 p-3 text-sm text-green-700">{info}</div>}
       {chargement && <p className="text-sm text-neutral-500">Chargement…</p>}
@@ -149,6 +182,14 @@ export default function AbonnementsPage() {
                   {e.ville ?? "—"}
                   {e.code_etablissement && <> · Code {e.code_etablissement}</>}
                   {e.code_drena && <> · DRENA {e.code_drena}</>}
+                </p>
+                <p className="mt-1">
+                  <span className="inline-block rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-800">
+                    {typeEtablissement(e).label}
+                  </span>
+                  {typeEtablissement(e).detail && (
+                    <span className="ml-2 text-xs text-neutral-500">{typeEtablissement(e).detail}</span>
+                  )}
                 </p>
               </div>
               <span className={`shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium ${STYLES[e.statut]}`}>

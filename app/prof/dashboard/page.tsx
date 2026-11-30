@@ -174,7 +174,7 @@ export default async function ProfDashboard() {
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <a
           href="/enseignant/appel"
           className="bg-white border rounded-xl p-4 text-center hover:bg-neutral-50"
@@ -195,6 +195,13 @@ export default async function ProfDashboard() {
         >
           <div className="text-2xl">📅</div>
           <div className="text-sm font-medium mt-1">Emploi du temps</div>
+        </a>
+        <a
+          href="/impressions/bilan-annuel"
+          className="bg-white border rounded-xl p-4 text-center hover:bg-neutral-50"
+        >
+          <div className="text-2xl">🖨️</div>
+          <div className="text-sm font-medium mt-1">Bilan annuel</div>
         </a>
       </div>
 

@@ -33,7 +33,7 @@ export async function GET() {
 
   const { data, error } = await v.admin!
     .from("etablissements")
-    .select("id, nom, ville, code_etablissement, code_drena, statut, date_debut_abonnement, date_fin_abonnement, created_at")
+    .select("id, nom, ville, code_etablissement, code_drena, statut, date_debut_abonnement, date_fin_abonnement, created_at, espaces_actifs, cycles_actifs, formule_secondaire, formule_superieur, type_etablissement")
     .order("nom");
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

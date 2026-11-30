@@ -54,6 +54,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: "Espaces de l'école", href: '/direction/structure', icon: '🧭' },
       { label: 'Examens', href: '/chef/examens', icon: '📝' },
       { label: 'Bulletins', href: '/chef/bulletins', icon: '📄' },
+      { label: 'Bilan annuel par matière', href: '/impressions/bilan-annuel', icon: '🖨️' },
       { label: 'Importer des notes', href: '/importation', icon: '📥' },
       { label: 'Transferts', href: '/transferts', icon: '🔁' },
       { label: 'Modèle de bulletin', href: '/direction/modele-bulletin', icon: '🎨' },

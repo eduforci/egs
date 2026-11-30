@@ -22,7 +22,7 @@ export default function BilanAnnuelPage() {
   const [nb, setNb] = useState(3) // 3 trimestres ou 2 semestres
 
   useEffect(() => {
-    getNbPeriodes(supabase).then(setNb)
+    getNbPeriodes(supabase).then((n) => setNb(Number(n) === 2 ? 2 : 3)).catch(() => setNb(3))
     supabase.from('classes').select('id, nom').order('nom')
       .then(({ data }) => setClasses(data ?? []))
     supabase.from('matieres').select('id, nom').order('nom')
@@ -43,7 +43,7 @@ export default function BilanAnnuelPage() {
       setLignes(null)
       return
     }
-    setLignes(data as LigneBilan[])
+    setLignes(Array.isArray(data) ? (data as LigneBilan[]) : [])
     setTitre(
       matiereId
         ? matieres.find((m) => m.id === matiereId)?.nom ?? ''

@@ -39,8 +39,12 @@ export const colonnesMoy = (nb: number): number[] => [
   4 + 2 * nb,
 ]
 
-export const fmt = (n: number | null) =>
-  n === null || n === undefined ? '' : n.toFixed(2).replace('.', ',')
+// Tolère les valeurs renvoyées en texte par Supabase (numeric -> string)
+export const fmt = (n: number | string | null | undefined) => {
+  if (n === null || n === undefined || n === '') return ''
+  const v = Number(n)
+  return Number.isNaN(v) ? '' : v.toFixed(2).replace('.', ',')
+}
 
 export const rang = (rg: number | null, ex: boolean) =>
   rg === null || rg === undefined ? '' : `${rg}${ex ? 'ex' : 'e'}`
@@ -53,8 +57,8 @@ export function toRow(l: LigneBilan, i: number, nb: number): string[] {
   ]
   return [
     String(i + 1),
-    l.matricule,
-    `${l.nom} ${l.prenom}`,
+    l.matricule ?? '',
+    `${l.nom ?? ''} ${l.prenom ?? ''}`.trim(),
     l.redoublant ? 'Red' : '',
     ...periodes.slice(0, nb).flatMap(([m, r, e]) => [fmt(m), rang(r, e)]),
     fmt(l.moy_an), rang(l.rg_an, l.ex_an),

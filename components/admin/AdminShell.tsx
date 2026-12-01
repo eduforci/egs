@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import LogoEgs from "@/components/logo-egs";
 
 function IconDashboard({ className }: { className?: string }) {
   return (
@@ -466,12 +467,10 @@ function SidebarContent({
     <>
       {/* LOGO / SCEAU */}
       <div className="flex items-center gap-3 border-b border-white/10 px-5 py-5">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-[#C9962B] bg-[#0B3D2E] text-sm font-bold text-[#C9962B]">
-          EGS
-        </div>
+        <LogoEgs size={44} className="shrink-0" />
         <div>
           <p className="font-display text-sm font-semibold leading-tight text-white">
-            École Gestion System
+            Espace de Gestion Scolaire
           </p>
           <p className="text-xs leading-tight text-[#9FB8AC]">by EDUFORCI</p>
         </div>

@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
+import LogoEgs from '@/components/logo-egs';
 import { useLangue } from '@/lib/i18n/provider';
 import SelecteurLangue from '@/components/selecteur-langue';
 import MenuUtilisateur from '@/components/menu-utilisateur';
@@ -79,12 +80,10 @@ export default function ParentLayout({ children }: { children: React.ReactNode }
         }`}
       >
         <div className="p-5 border-b border-neutral-800 flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-white text-neutral-900 flex items-center justify-center font-bold">
-            E
-          </div>
+          <LogoEgs size={36} className="shrink-0" />
           <div>
             <div className="font-semibold text-sm">EGS</div>
-            <div className="text-xs text-neutral-400">École Gestion System</div>
+            <div className="text-xs text-neutral-400">Espace de Gestion Scolaire</div>
           </div>
         </div>
 

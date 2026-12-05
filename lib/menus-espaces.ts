@@ -35,6 +35,7 @@ export const ROUTES_PAR_ESPACE: Record<string, EspaceCode[]> = {
   '/transferts': SECONDAIRE,
   '/direction/planning': SECONDAIRE,
   '/direction/cio': SECONDAIRE,
+  '/direction/recueil-moyennes': SECONDAIRE,
   '/directeur-etudes/desps': SECONDAIRE,
   '/directeur-etudes/agfne': SECONDAIRE,
   '/direction/transmission-desps': SECONDAIRE,

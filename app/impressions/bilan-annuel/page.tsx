@@ -20,14 +20,51 @@ export default function BilanAnnuelPage() {
   const [loading, setLoading] = useState(false)
   const [erreur, setErreur] = useState('')
   const [nb, setNb] = useState(3) // 3 trimestres ou 2 semestres
+  // Enseignant : seulement ses classes et ses matières (toutes celles d'une classe dont il est professeur principal)
+  const [restreint, setRestreint] = useState(false)
+  const [acces, setAcces] = useState<{ classe_id: string; classe_nom: string; matiere_id: string | null; matiere_nom: string | null; pp: boolean }[]>([])
 
   useEffect(() => {
     getNbPeriodes(supabase).then((n) => setNb(Number(n) === 2 ? 2 : 3)).catch(() => setNb(3))
-    supabase.from('classes').select('id, nom').order('nom')
-      .then(({ data }) => setClasses(data ?? []))
-    supabase.from('matieres').select('id, nom').order('nom')
-      .then(({ data }) => setMatieres(data ?? []))
+    ;(async () => {
+      const { data: { user } } = await supabase.auth.getUser()
+      const { data: profil } = await supabase.from('profiles').select('role').eq('id', user?.id).single()
+      if (profil?.role === 'enseignant') {
+        setRestreint(true)
+        const { data } = await supabase.rpc('bilan_annuel_acces')
+        const lignesAcces = (data ?? []) as typeof acces
+        setAcces(lignesAcces)
+        const vues = new Map<string, Option>()
+        lignesAcces.forEach((a) => vues.set(a.classe_id, { id: a.classe_id, nom: a.classe_nom }))
+        setClasses(Array.from(vues.values()))
+      } else {
+        const { data: cl } = await supabase.from('classes').select('id, nom').order('nom')
+        setClasses(cl ?? [])
+        const { data: ma } = await supabase.from('matieres').select('id, nom').order('nom')
+        setMatieres(ma ?? [])
+      }
+    })()
   }, [])
+
+  // Pour un enseignant : matières autorisées dans la classe choisie, et droit à la moyenne générale (PP)
+  const accesClasse = acces.filter((a) => a.classe_id === classeId)
+  const estPP = !restreint || accesClasse.some((a) => a.pp)
+  const matieresClasse: Option[] = restreint
+    ? accesClasse.filter((a) => a.matiere_id).map((a) => ({ id: a.matiere_id as string, nom: a.matiere_nom ?? '' }))
+    : matieres
+
+  function changerClasse(id: string) {
+    setClasseId(id)
+    setLignes(null)
+    if (restreint) {
+      const lignesClasse = acces.filter((a) => a.classe_id === id)
+      const pp = lignesClasse.some((a) => a.pp)
+      const premiere = lignesClasse.find((a) => a.matiere_id)?.matiere_id ?? ''
+      setMatiereId(pp ? '' : premiere)
+    } else {
+      setMatiereId('')
+    }
+  }
 
   async function afficher() {
     if (!classeId) return
@@ -46,7 +83,7 @@ export default function BilanAnnuelPage() {
     setLignes(Array.isArray(data) ? (data as LigneBilan[]) : [])
     setTitre(
       matiereId
-        ? matieres.find((m) => m.id === matiereId)?.nom ?? ''
+        ? matieresClasse.find((m) => m.id === matiereId)?.nom ?? ''
         : 'Moyenne Gle'
     )
   }
@@ -67,7 +104,7 @@ export default function BilanAnnuelPage() {
           Classe
           <select
             value={classeId}
-            onChange={(e) => setClasseId(e.target.value)}
+            onChange={(e) => changerClasse(e.target.value)}
             className="mt-1 w-full rounded-lg border p-2 font-normal normal-case"
           >
             <option value="">— Choisir —</option>
@@ -84,8 +121,8 @@ export default function BilanAnnuelPage() {
             onChange={(e) => setMatiereId(e.target.value)}
             className="mt-1 w-full rounded-lg border p-2 font-normal normal-case"
           >
-            <option value="">Moyenne Gle</option>
-            {matieres.map((m) => (
+            {estPP && <option value="">Moyenne Gle</option>}
+            {matieresClasse.map((m) => (
               <option key={m.id} value={m.id}>{m.nom}</option>
             ))}
           </select>
@@ -93,7 +130,7 @@ export default function BilanAnnuelPage() {
 
         <button
           onClick={afficher}
-          disabled={!classeId || loading}
+          disabled={!classeId || loading || (!estPP && !matiereId)}
           className="w-full rounded-lg bg-[#032855] px-4 py-2 font-semibold text-white disabled:opacity-50"
         >
           {loading ? 'Chargement…' : 'Afficher'}

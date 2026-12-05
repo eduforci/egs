@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import { createClient } from '@/lib/supabase/client';
 import { abregerMatiere } from '@/lib/matieres-abrev';
 import { OptionsPeriodes, usePeriodes } from '@/components/periodes';
@@ -91,6 +93,50 @@ export default function RecueilMoyennesPage() {
     fmt(l.moyenne),
   ];
 
+  // PDF généré par l'application : l'impression du navigateur du téléphone donne un fichier illisible
+  const telechargerPdf = () => {
+    if (!d) return;
+    const nbCol = entetes.length;
+    const doc = new jsPDF({ orientation: nbCol > 17 ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
+    const largeur = doc.internal.pageSize.getWidth();
+    doc.setFontSize(8);
+    doc.setFont('helvetica', 'bold');
+    doc.text("REPUBLIQUE DE COTE D'IVOIRE", largeur - 8, 10, { align: 'right' });
+    doc.setFont('helvetica', 'italic');
+    doc.text('Union - Discipline - Travail', largeur - 8, 14, { align: 'right' });
+    doc.setFont('helvetica', 'bold');
+    doc.text(`Annee scolaire : ${d.annee}`, largeur - 8, 20, { align: 'right' });
+    doc.setFont('helvetica', 'normal');
+    doc.text(`Code : ${d.code || '-'}${d.statut ? `   Statut : ${d.statut}` : ''}`, largeur - 8, 24, { align: 'right' });
+    doc.setDrawColor(0);
+    doc.rect(8, 28, 80, 12);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.text('TABLEAU DE RECUEIL DES MOYENNES', 48, 33.5, { align: 'center' });
+    doc.text(libelle(d.trimestre).toUpperCase(), 48, 38, { align: 'center' });
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.text(`${d.ecole} - ${d.classe}`, 8, 45);
+
+    autoTable(doc, {
+      startY: 48,
+      margin: { left: 8, right: 8, bottom: 12 },
+      theme: 'grid',
+      head: [entetes],
+      body: d.lignes.map(ligneTexte),
+      styles: { fontSize: 7, cellPadding: 1, lineWidth: 0.1, lineColor: [0, 0, 0], textColor: [0, 0, 0], halign: 'center' },
+      headStyles: { fillColor: [235, 235, 235], textColor: [0, 0, 0], fontStyle: 'bold', lineWidth: 0.1, lineColor: [0, 0, 0] },
+      columnStyles: { 2: { halign: 'left', cellWidth: 'wrap' } },
+      didDrawPage: () => {
+        doc.setFontSize(7);
+        doc.setTextColor(90);
+        doc.text(`EGS - ${d.classe} - ${d.annee}`, 8, doc.internal.pageSize.getHeight() - 6);
+        doc.setTextColor(0);
+      },
+    });
+    doc.save(`recueil-moyennes-${d.classe}-T${d.trimestre}.pdf`.replace(/\s+/g, '_'));
+  };
+
   const exporterExcel = () => {
     if (!d) return;
     const esc = (v: string) => `"${String(v).replace(/"/g, '""')}"`;
@@ -135,8 +181,8 @@ export default function RecueilMoyennesPage() {
           <button onClick={afficher} disabled={!classeId || chargement} className="border rounded-md px-3 py-2 text-sm bg-blue-900 text-white disabled:opacity-50">
             Afficher le tableau
           </button>
-          <button onClick={() => window.print()} disabled={!d} className="border rounded-md px-3 py-2 text-sm bg-indigo-600 text-white disabled:opacity-50">
-            Imprimer
+          <button onClick={telechargerPdf} disabled={!d} className="border rounded-md px-3 py-2 text-sm bg-indigo-600 text-white disabled:opacity-50">
+            PDF
           </button>
           <button onClick={exporterExcel} disabled={!d} className="border rounded-md px-3 py-2 text-sm bg-green-600 text-white disabled:opacity-50">
             Excel

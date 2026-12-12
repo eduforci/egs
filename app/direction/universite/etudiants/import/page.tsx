@@ -1,11 +1,18 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import * as XLSX from 'xlsx';
 import { LIMITE_IMPORT, analyserTableau, decouperTexte, type LigneAnalysee } from '@/lib/univ-import';
 
-type Resultat = { nbAjoutes: number; ignores: { ligne: number; nom: string; raison: string }[] };
+type Resultat = { nbAjoutes: number; nbInscrits: number; ignores: { ligne: number; nom: string; raison: string }[] };
+type Parcours = { id: string; nom: string };
+
+function anneeCourante(): string {
+  const d = new Date();
+  const a = d.getMonth() >= 8 ? d.getFullYear() : d.getFullYear() - 1;
+  return `${a}-${a + 1}`;
+}
 
 export default function ImportEtudiantsPage() {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -15,13 +22,23 @@ export default function ImportEtudiantsPage() {
   const [erreur, setErreur] = useState<string | null>(null);
   const [occupe, setOccupe] = useState(false);
   const [resultat, setResultat] = useState<Resultat | null>(null);
+  const [parcours, setParcours] = useState<Parcours[]>([]);
+  const [parcoursId, setParcoursId] = useState('');
+  const [annee, setAnnee] = useState(anneeCourante());
+
+  useEffect(() => {
+    fetch('/api/universite/structure', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((j) => { if (Array.isArray(j.parcours)) setParcours(j.parcours); })
+      .catch(() => {});
+  }, []);
 
   const remettreAZero = () => { setLignes([]); setResultat(null); setErreur(null); };
 
   function modele() {
     const feuille = XLSX.utils.json_to_sheet([
-      { Matricule: 'UNI-0001', Nom: 'Kouassi', Prénoms: 'Awa Marie', 'Date de naissance': '12/04/2003', 'Lieu de naissance': 'Abidjan' },
-      { Matricule: 'UNI-0002', Nom: 'Traoré', Prénoms: 'Ibrahim', 'Date de naissance': '', 'Lieu de naissance': '' },
+      { Matricule: 'UNI-0001', Nom: 'Kouassi', Prénoms: 'Awa Marie', Sexe: 'F', 'Date de naissance': '12/04/2003', 'Lieu de naissance': 'Abidjan' },
+      { Matricule: 'UNI-0002', Nom: 'Traoré', Prénoms: 'Ibrahim', Sexe: 'M', 'Date de naissance': '', 'Lieu de naissance': '' },
     ]);
     const classeur = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(classeur, feuille, 'Étudiants');
@@ -66,11 +83,14 @@ export default function ImportEtudiantsPage() {
     try {
       const r = await fetch('/api/universite/etudiants/import', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ lignes: valides.map((l) => ({ matricule: l.matricule, nom: l.nom, prenoms: l.prenoms, date_naissance: l.date_naissance, lieu_naissance: l.lieu_naissance })) }),
+        body: JSON.stringify({
+          lignes: valides.map((l) => ({ matricule: l.matricule, nom: l.nom, prenoms: l.prenoms, sexe: l.sexe, date_naissance: l.date_naissance, lieu_naissance: l.lieu_naissance })),
+          parcours_id: parcoursId, annee_scolaire: parcoursId ? annee : '',
+        }),
       });
       const j = await r.json();
-      if (!r.ok) { setErreur(j.error || "Erreur pendant l'import."); if (j.nbAjoutes) setResultat({ nbAjoutes: j.nbAjoutes, ignores: j.ignores ?? [] }); return; }
-      setResultat({ nbAjoutes: j.nbAjoutes, ignores: j.ignores ?? [] });
+      if (!r.ok) { setErreur(j.error || "Erreur pendant l'import."); if (j.nbAjoutes) setResultat({ nbAjoutes: j.nbAjoutes, nbInscrits: 0, ignores: j.ignores ?? [] }); return; }
+      setResultat({ nbAjoutes: j.nbAjoutes, nbInscrits: j.nbInscrits ?? 0, ignores: j.ignores ?? [] });
       setLignes([]); setFichier(''); setColle('');
       if (inputRef.current) inputRef.current.value = '';
     } catch { setErreur('Erreur réseau.'); }
@@ -83,8 +103,8 @@ export default function ImportEtudiantsPage() {
       <h1 className="text-xl font-bold">Importer des étudiants</h1>
       <p className="text-sm text-gray-600">
         Envoyez un fichier Excel ou CSV, ou collez directement des lignes copiées depuis un tableau.
-        Colonnes : Matricule, Nom, Prénoms, Date de naissance (JJ/MM/AAAA), Lieu de naissance. Seul le nom est obligatoire.
-        Les étudiants déjà enregistrés sont ignorés. Maximum {LIMITE_IMPORT} par import.
+        Colonnes : Matricule, Nom, Prénoms, Sexe (M ou F), Date de naissance (JJ/MM/AAAA), Lieu de naissance. Seul le nom est obligatoire.
+        Les étudiants déjà enregistrés ne sont pas recréés. Maximum {LIMITE_IMPORT} par import.
       </p>
 
       <section className="border rounded-lg p-3 space-y-2">
@@ -93,7 +113,20 @@ export default function ImportEtudiantsPage() {
       </section>
 
       <section className="border rounded-lg p-3 space-y-2">
-        <p className="font-medium text-sm">2. Fichier ou texte collé</p>
+        <p className="font-medium text-sm">2. Inscription de la liste (facultatif)</p>
+        <p className="text-xs text-gray-600">Tous les étudiants de la liste, nouveaux ou déjà présents, seront inscrits à ce parcours pour cette année.</p>
+        <div className="grid grid-cols-2 gap-2">
+          <select value={parcoursId} onChange={(e) => setParcoursId(e.target.value)} className="w-full border rounded-md px-2 py-1.5 text-sm">
+            <option value="">Ne pas inscrire</option>
+            {parcours.map((p) => <option key={p.id} value={p.id}>{p.nom}</option>)}
+          </select>
+          <input value={annee} onChange={(e) => setAnnee(e.target.value)} placeholder="2026-2027" disabled={!parcoursId}
+            className="w-full border rounded-md px-2 py-1.5 text-sm disabled:opacity-50" />
+        </div>
+      </section>
+
+      <section className="border rounded-lg p-3 space-y-2">
+        <p className="font-medium text-sm">3. Fichier ou texte collé</p>
         <input ref={inputRef} type="file" accept=".xlsx,.xls,.csv" onChange={lireFichier} className="text-sm w-full" />
         {fichier && <p className="text-xs text-gray-500">Fichier : {fichier}</p>}
         <textarea value={colle} onChange={(e) => setColle(e.target.value)} rows={5} placeholder="Ou collez ici : une ligne par étudiant"
@@ -105,7 +138,7 @@ export default function ImportEtudiantsPage() {
 
       {lignes.length > 0 && (
         <section className="space-y-2">
-          <p className="font-medium text-sm">3. Vérification</p>
+          <p className="font-medium text-sm">4. Vérification</p>
           <p className="text-sm">
             <span className="text-green-700">{valides.length} prête(s)</span>
             {invalides > 0 && <span className="text-red-700"> · {invalides} à corriger (ignorée(s) à l'import)</span>}
@@ -114,7 +147,7 @@ export default function ImportEtudiantsPage() {
             {lignes.map((l) => (
               <div key={l.ligne} className={`p-2 text-xs ${l.erreur ? 'bg-red-50' : ''}`}>
                 <p className="font-medium">{l.nom || '(sans nom)'} {l.prenoms}
-                  <span className="text-gray-500 font-normal"> · {l.matricule || 'sans matricule'}{l.date_naissance ? ` · ${l.date_naissance.split('-').reverse().join('/')}` : ''}</span></p>
+                  <span className="text-gray-500 font-normal"> · {l.matricule || 'sans matricule'}{l.sexe ? ` · ${l.sexe}` : ''}{l.date_naissance ? ` · ${l.date_naissance.split('-').reverse().join('/')}` : ''}</span></p>
                 {l.erreur && <p className="text-red-700">Ligne {l.ligne} : {l.erreur}</p>}
               </div>
             ))}
@@ -127,7 +160,7 @@ export default function ImportEtudiantsPage() {
 
       {resultat && (
         <section className="border rounded-lg p-3 space-y-2">
-          <p className="text-sm font-medium text-green-800">{resultat.nbAjoutes} étudiant(s) ajouté(s).</p>
+          <p className="text-sm font-medium text-green-800">{resultat.nbAjoutes} étudiant(s) ajouté(s){resultat.nbInscrits > 0 ? `, ${resultat.nbInscrits} inscrit(s) au parcours` : ''}.</p>
           {resultat.ignores.length > 0 && (
             <div>
               <p className="text-sm text-amber-800">{resultat.ignores.length} ignoré(s) :</p>

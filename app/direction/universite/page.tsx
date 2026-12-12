@@ -54,6 +54,7 @@ export default function UniversitePage() {
       <div className="grid grid-cols-2 gap-2">
         <Link href="/direction/universite/etudiants" className="border rounded-md py-2 text-sm text-center bg-white">👥 Étudiants et notes</Link>
         <Link href="/direction/universite/parametres" className="border rounded-md py-2 text-sm text-center bg-white">⚙️ Règles de validation</Link>
+        <Link href="/direction/universite/resultats" className="border rounded-md py-2 text-sm text-center bg-white col-span-2">📊 Résultats et listes (validés, statistiques, résultats globaux)</Link>
       </div>
       {msg && <div className="text-sm rounded-md p-3 border bg-red-50 border-red-300 text-red-700">{msg}</div>}
 

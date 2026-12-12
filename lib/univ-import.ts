@@ -5,6 +5,7 @@ export type LigneEtudiant = {
   matricule: string;
   nom: string;
   prenoms: string;
+  sexe: string; // 'M', 'F' ou vide
   date_naissance: string; // AAAA-MM-JJ ou vide
   lieu_naissance: string;
 };
@@ -20,11 +21,12 @@ const CORRESPONDANCE: Record<string, keyof LigneEtudiant> = {
   matricule: 'matricule', numeromatricule: 'matricule', nmatricule: 'matricule',
   nom: 'nom', nomdefamille: 'nom',
   prenom: 'prenoms', prenoms: 'prenoms',
+  sexe: 'sexe', sexemf: 'sexe', genre: 'sexe', gf: 'sexe',
   datedenaissance: 'date_naissance', datenaissance: 'date_naissance', naissance: 'date_naissance', nele: 'date_naissance', neele: 'date_naissance',
   lieudenaissance: 'lieu_naissance', lieunaissance: 'lieu_naissance', lieu: 'lieu_naissance',
 };
 
-const ORDRE_PAR_DEFAUT: (keyof LigneEtudiant)[] = ['matricule', 'nom', 'prenoms', 'date_naissance', 'lieu_naissance'];
+const ORDRE_PAR_DEFAUT: (keyof LigneEtudiant)[] = ['matricule', 'nom', 'prenoms', 'date_naissance', 'lieu_naissance', 'sexe'];
 
 // Dates acceptées : AAAA-MM-JJ, JJ/MM/AAAA, JJ-MM-AAAA, JJ.MM.AAAA (format ivoirien : jour d'abord).
 // Retourne null si la valeur n'est pas une date lisible ('' si vide).
@@ -45,22 +47,40 @@ export function lireDate(brut: string): string | null {
   return `${a}-${String(m).padStart(2, '0')}-${String(j).padStart(2, '0')}`;
 }
 
+// Sexe accepté : M, F, masculin, féminin, homme, femme, garçon, fille. Retourne null si illisible ('' si vide).
+export function lireSexe(brut: unknown): 'M' | 'F' | '' | null {
+  const v = sansAccents(String(brut ?? '')).toLowerCase().replace(/[^a-z]/g, '');
+  if (!v) return '';
+  if (['m', 'h', 'g', 'masculin', 'homme', 'garcon', 'male'].includes(v)) return 'M';
+  if (['f', 'feminin', 'femme', 'fille', 'female'].includes(v)) return 'F';
+  return null;
+}
+
+// Année scolaire attendue au format 2026-2027 (la seconde année suit la première).
+export function anneeValide(a: unknown): boolean {
+  const r = /^(\d{4})-(\d{4})$/.exec(String(a ?? '').trim());
+  return !!r && Number(r[2]) === Number(r[1]) + 1;
+}
+
 const texte = (v: unknown, max = 120) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 
 // Contrôle d'une ligne déjà découpée en champs.
 export function analyserLigne(champs: Partial<Record<keyof LigneEtudiant, unknown>>, ligne: number): LigneAnalysee {
   const date = lireDate(String(champs.date_naissance ?? ''));
+  const sexe = lireSexe(champs.sexe);
   const l: LigneAnalysee = {
     ligne,
     matricule: texte(champs.matricule, 30),
     nom: texte(champs.nom),
     prenoms: texte(champs.prenoms),
+    sexe: sexe ?? '',
     date_naissance: date ?? '',
     lieu_naissance: texte(champs.lieu_naissance),
     erreur: null,
   };
   if (!l.nom) l.erreur = 'Le nom est obligatoire.';
   else if (date === null) l.erreur = `Date de naissance illisible : « ${texte(champs.date_naissance, 30)} » (format JJ/MM/AAAA).`;
+  else if (sexe === null) l.erreur = `Sexe illisible : « ${texte(champs.sexe, 20)} » (M ou F).`;
   return l;
 }
 

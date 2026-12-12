@@ -59,5 +59,21 @@ export async function POST(req: Request) {
     await ctx.admin.from('univ_notes').delete()
       .eq('etudiant_id', etu.id).eq('ec_id', s.ec_id).eq('annee_scolaire', annee).eq('session', s.session);
   }
+  // Saisir une note inscrit automatiquement l'étudiant au parcours de la matière pour cette année.
+  if (aEcrire.length) {
+    const ecNotes = Array.from(new Set(aEcrire.map((x) => String(x.ec_id))));
+    const { data: ecLiees } = await ctx.admin.from('univ_ec').select('ue_id').eq('etablissement_id', e).in('id', ecNotes);
+    const ueIds = Array.from(new Set((ecLiees ?? []).map((x) => x.ue_id as string)));
+    const { data: uesLiees } = ueIds.length
+      ? await ctx.admin.from('univ_ue').select('parcours_id').eq('etablissement_id', e).in('id', ueIds)
+      : { data: [] as { parcours_id: string }[] };
+    const parcoursIds = Array.from(new Set((uesLiees ?? []).map((x) => x.parcours_id as string)));
+    if (parcoursIds.length) {
+      await ctx.admin.from('univ_inscriptions').upsert(
+        parcoursIds.map((pid) => ({ etablissement_id: e, etudiant_id: etu.id, parcours_id: pid, annee_scolaire: annee })),
+        { onConflict: 'etudiant_id,parcours_id,annee_scolaire', ignoreDuplicates: true },
+      );
+    }
+  }
   return NextResponse.json({ ok: true, enregistrees: aEcrire.length, supprimees: aSupprimer.length });
 }

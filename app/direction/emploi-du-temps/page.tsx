@@ -45,6 +45,16 @@ const JOURS_LABEL_MAJ: Record<string, string> = {
   jeudi: 'JEUDI', vendredi: 'VENDREDI', samedi: 'SAMEDI',
 };
 
+const ENCADREMENT: [string, string][] = [
+  ['ace_niveau', 'A.C.E de Niveau'],
+  ['assistant_social', 'Assistant social'],
+  ['inspecteur_orientation', "Inspecteur d'Orientation"],
+  ['inspecteur_education', "Inspecteur d'éducation"],
+  ['educateur', 'Éducateur'],
+  ['prof_principal', 'Professeur Principal'],
+  ['delegue', 'Délégué de la Classe'],
+];
+
 const FORM_VIDE = {
   jour: 'lundi',
   periode_id: '',
@@ -77,6 +87,11 @@ function EmploiDuTempsContenu() {
   const [ppSaving, setPpSaving] = useState(false);
 
   const [form, setForm] = useState(FORM_VIDE);
+
+  const [affectations, setAffectations] = useState<{ matiere_id: string; enseignant_id: string }[]>([]);
+  const [encadrement, setEncadrement] = useState<Record<string, string>>({});
+  const [encBrouillon, setEncBrouillon] = useState<Record<string, string> | null>(null);
+  const [encSaving, setEncSaving] = useState(false);
 
   const classeSelectionnee = classes.find((c) => c.id === classeId);
 
@@ -162,9 +177,10 @@ function EmploiDuTempsContenu() {
 
       const { data: aff } = await supabase
         .from('affectations_enseignant')
-        .select('enseignant_id')
+        .select('enseignant_id, matiere_id')
         .eq('classe_id', classeId);
 
+      setAffectations(aff || []);
       const idsEns = (aff || []).map((a) => a.enseignant_id);
       if (idsEns.length > 0) {
         const { data: profs } = await supabase
@@ -219,6 +235,37 @@ function EmploiDuTempsContenu() {
   useEffect(() => {
     chargerCreneaux();
   }, [chargerCreneaux]);
+
+  useEffect(() => {
+    let annule = false;
+    setEncadrement({});
+    setEncBrouillon(null);
+    if (!classeId) return;
+    fetch(`/api/classes/encadrement?classeId=${classeId}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (!annule && j?.encadrement) setEncadrement(j.encadrement); })
+      .catch(() => { /* les tableaux restent affichés, sans les noms */ });
+    return () => { annule = true; };
+  }, [classeId]);
+
+  const enregistrerEncadrement = async () => {
+    setEncSaving(true);
+    setMessage(null);
+    try {
+      const r = await fetch('/api/classes/encadrement', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ classeId, encadrement: encBrouillon }),
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error);
+      setEncadrement(j.encadrement);
+      setEncBrouillon(null);
+      setMessage({ type: 'success', text: 'Encadrement enregistré.' });
+    } catch (e: any) {
+      setMessage({ type: 'error', text: 'Erreur encadrement: ' + e.message });
+    }
+    setEncSaving(false);
+  };
 
   const ouvrirFormAjout = () => {
     setEditingId(null);
@@ -444,6 +491,21 @@ function EmploiDuTempsContenu() {
     return sum + ((h2 * 60 + m2) - (h1 * 60 + m1)) / 60;
   }, 0);
 
+  // Tableau « Matière / Prof » : matières de la classe et matières présentes dans l'emploi du temps
+  const nomsMatieres = new Map<string, string>(matieres.map((m) => [m.id, m.nom]));
+  creneaux.forEach((c) => { if (c.matieres?.nom) nomsMatieres.set(c.matiere_id, c.matieres.nom); });
+  const matieresProfs = Array.from(nomsMatieres, ([id, nom]) => {
+    const profs = new Set<string>();
+    creneaux.forEach((c) => { if (c.matiere_id === id && c.profiles) profs.add(`${c.profiles.nom} ${c.profiles.prenom}`); });
+    if (profs.size === 0) {
+      affectations.filter((a) => a.matiere_id === id).forEach((a) => {
+        const e = enseignants.find((x) => x.id === a.enseignant_id);
+        if (e) profs.add(`${e.nom} ${e.prenom}`);
+      });
+    }
+    return { id, nom, prof: Array.from(profs).join(', ') };
+  }).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+
   return (
     <div className="max-w-5xl mx-auto p-4 space-y-4">
       <style>{`
@@ -521,6 +583,38 @@ function EmploiDuTempsContenu() {
                     {ppSaving ? 'Enregistrement...' : 'Enregistrer'}
                   </button>
                   <button onClick={() => setPpEditing(false)} className="flex-1 border py-2 rounded-lg text-sm">Annuler</button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {classeId && (
+          <div className="border rounded-lg p-3 bg-gray-50 space-y-2">
+            <div className="flex justify-between items-center">
+              <span className="text-sm font-medium">Encadrement de la classe</span>
+              {!encBrouillon && (
+                <button onClick={() => setEncBrouillon(encadrement)} className="text-sm text-blue-600">Modifier</button>
+              )}
+            </div>
+            {encBrouillon && (
+              <div className="space-y-2">
+                {[...ENCADREMENT.filter(([k]) => k !== 'prof_principal'), ['lieu', 'Fait à (ville)']].map(([k, libelle]) => (
+                  <label key={k} className="block text-sm">
+                    {libelle}
+                    <input
+                      type="text"
+                      value={encBrouillon[k] || ''}
+                      onChange={(e) => setEncBrouillon({ ...encBrouillon, [k]: e.target.value })}
+                      className="w-full border rounded-lg p-2"
+                    />
+                  </label>
+                ))}
+                <div className="flex gap-2">
+                  <button onClick={enregistrerEncadrement} disabled={encSaving} className="flex-1 bg-green-600 text-white py-2 rounded-lg text-sm disabled:opacity-50">
+                    {encSaving ? 'Enregistrement...' : 'Enregistrer'}
+                  </button>
+                  <button onClick={() => setEncBrouillon(null)} className="flex-1 border py-2 rounded-lg text-sm">Annuler</button>
                 </div>
               </div>
             )}
@@ -703,7 +797,8 @@ function EmploiDuTempsContenu() {
             <strong>NOMBRE HEURES DE COURS PAR SEMAINE =</strong> {totalHeuresSemaine}H
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="flex flex-col md:flex-row print:flex-row gap-3 items-start">
+          <div className="overflow-x-auto w-full md:flex-1 print:flex-1">
             <table className="edt-table w-full border-collapse">
               <thead>
                 <tr>
@@ -747,19 +842,53 @@ function EmploiDuTempsContenu() {
             </table>
           </div>
 
-          <div className="flex justify-between items-end text-xs pt-8">
-            <div className="w-1/3"></div>
-            <div className="w-1/3 text-center text-[9px] leading-tight text-gray-600">
+          <div className="w-full md:w-1/3 print:w-1/3 shrink-0">
+            <table className="edt-table w-full border-collapse">
+              <thead>
+                <tr><th>N°</th><th>Matière</th><th>Prof</th></tr>
+              </thead>
+              <tbody>
+                {matieresProfs.map((m, i) => (
+                  <tr key={m.id}>
+                    <td>{i + 1}</td>
+                    <td style={{ textAlign: 'left' }}>{m.nom}</td>
+                    <td style={{ textAlign: 'left' }}>{m.prof}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          </div>
+
+          <div className="flex flex-col md:flex-row print:flex-row gap-3 items-stretch">
+            <table className="edt-table w-full md:flex-1 print:flex-1 border-collapse">
+              <tbody>
+                {ENCADREMENT.map(([k, libelle]) => (
+                  <tr key={k}>
+                    <td className="w-2/5" style={{ textAlign: 'left' }}>{libelle} :</td>
+                    <td style={{ textAlign: 'left' }}>
+                      {k === 'prof_principal'
+                        ? (profPrincipal ? `${profPrincipal.nom} ${profPrincipal.prenom}` : '')
+                        : encadrement[k]}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            <div className="w-full md:w-1/3 print:w-1/3 shrink-0 border border-gray-400 p-2 text-center text-xs flex flex-col justify-between min-h-28">
+              <div>Fait à {encadrement.lieu || '……………'}, le {new Date().toLocaleDateString('fr-FR')}</div>
+              <div>
+                <div className="font-bold">{etablissement.chef_etablissement_nom}</div>
+                <div className="text-[10px]">{etablissement.chef_etablissement_titre || "Chef d'Établissement"}</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex justify-center text-xs pt-4">
+            <div className="text-center text-[9px] leading-tight text-gray-600">
               <div>MENA | DESPS | EGS</div>
               <div>Page 1 sur 1</div>
-            </div>
-            <div className="w-1/3 text-right">
-              {etablissement.chef_etablissement_nom && (
-                <>
-                  <div className="font-bold">{etablissement.chef_etablissement_nom}</div>
-                  <div className="text-[10px]">{etablissement.chef_etablissement_titre || "Chef d'Établissement"}</div>
-                </>
-              )}
             </div>
           </div>
         </div>

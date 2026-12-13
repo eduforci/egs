@@ -20,6 +20,7 @@ const RACCOURCIS = [
   { href: '/direction/universite/etudiants', icone: '🎓', label: 'Étudiants et inscriptions' },
   { href: '/direction/universite', icone: '📚', label: 'Filières, UE et crédits' },
   { href: '/direction/universite/releves', icone: '📝', label: 'Notes et relevés de notes' },
+  { href: '/direction/universite/emploi-du-temps', icone: '📅', label: 'Emploi du temps par filière' },
   { href: '/direction/universite/resultats', icone: '🏆', label: 'Résultats et listes' },
   { href: '/direction/universite/parametres', icone: '⚙️', label: 'Règles de validation' },
 ];

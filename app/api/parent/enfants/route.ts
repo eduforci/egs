@@ -41,7 +41,7 @@ export async function GET() {
 
   const [{ data: profils }, { data: eleves }] = await Promise.all([
     admin.from("profiles").select("id, nom, prenom").in("id", idsEleves),
-    admin.from("eleves").select("id, matricule, classe_id").in("id", idsEleves),
+    admin.from("eleves").select("id, matricule, classe_id, etablissement_id").in("id", idsEleves),
   ]);
 
   const idsClasses = Array.from(
@@ -93,6 +93,43 @@ export async function GET() {
   const evaluationParId = new Map((evaluations ?? []).map((e: any) => [e.id, e]));
   const matiereParId = new Map((matieres ?? []).map((m: any) => [m.id, m.nom]));
 
+  // Scolarité de l'année active : total (remises déduites), payé et reste, comme en comptabilité.
+  const idsEtabs = Array.from(new Set((eleves ?? []).map((e: any) => e.etablissement_id).filter(Boolean)));
+  const { data: etabs } = idsEtabs.length
+    ? await admin.from("etablissements").select("id, annee_scolaire_active").in("id", idsEtabs)
+    : { data: [] as any[] };
+  const anneeParEtab = new Map((etabs ?? []).map((e: any) => [e.id, e.annee_scolaire_active]));
+
+  const fraisRes = await admin
+    .from("frais_scolarite")
+    .select("id, eleve_id, annee_scolaire, montant_total, montant_paye")
+    .in("eleve_id", idsEleves);
+  const tousFrais = (fraisRes.data ?? []) as any[];
+  const remisesRes = tousFrais.length
+    ? await admin.from("remises").select("frais_id, mode, valeur").in("frais_id", tousFrais.map((f) => f.id))
+    : { data: [] as any[], error: null };
+  const fraisIllisibles = Boolean(fraisRes.error || remisesRes.error);
+
+  const scolarite = (eleveId: string, etabId: string) => {
+    const lignes = tousFrais.filter((f) => f.eleve_id === eleveId && f.annee_scolaire === anneeParEtab.get(etabId));
+    if (lignes.length === 0) return null; // rien d'enregistré : à ne pas confondre avec « tout est payé »
+    let total = 0;
+    let paye = 0;
+    let reste = 0;
+    for (const f of lignes) {
+      const brut = Number(f.montant_total) || 0;
+      const remise = ((remisesRes.data ?? []) as any[])
+        .filter((r) => r.frais_id === f.id)
+        .reduce((s, r) => s + (r.mode === "montant_fixe" ? Number(r.valeur) : (brut * Number(r.valeur)) / 100), 0);
+      const net = brut - Math.min(remise, brut);
+      const verse = Number(f.montant_paye) || 0;
+      total += net;
+      paye += verse;
+      reste += Math.max(net - verse, 0);
+    }
+    return { total, paye, reste };
+  };
+
   const enfants = idsEleves.map((id) => {
     const profil: any = profilParId.get(id);
     const eleve: any = eleveParId.get(id);
@@ -124,6 +161,8 @@ export async function GET() {
       matricule: eleve?.matricule ?? "",
       classe_nom: eleve?.classe_id ? classeParId.get(eleve.classe_id) ?? "" : "",
       notes,
+      // undefined : lecture impossible ; null : aucun frais enregistré
+      frais: fraisIllisibles ? undefined : scolarite(id, eleve?.etablissement_id),
     };
   });
 

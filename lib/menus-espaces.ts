@@ -18,6 +18,13 @@ export const ROUTES_PAR_ESPACE: Record<string, EspaceCode[]> = {
   '/directeur/notes-validation': CYCLES_SCOLAIRES,
   '/directeur/bulletins': CYCLES_SCOLAIRES,
 
+  // Élèves, classes, parents : vocabulaire du primaire et du secondaire.
+  // Le supérieur a ses propres menus (étudiants, filières, relevés) sous /direction/universite.
+  '/chef/classes': CYCLES_SCOLAIRES,
+  '/chef/eleves': CYCLES_SCOLAIRES, // inclut « Nouvel élève »
+  '/chef/parents': CYCLES_SCOLAIRES,
+  '/impressions/bilan-annuel': CYCLES_SCOLAIRES,
+
   // Aussi utile en maternelle et en primaire (CP1 A, CP1 B...) : tous les cycles scolaires
   '/chef/eleves/repartition': CYCLES_SCOLAIRES,
   '/chef/eleves/repartition-auto': CYCLES_SCOLAIRES,

@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { detailSexes, enLettresEtChiffres, type Compte, type ResultatParcours } from '@/lib/univ-resultats';
+import { construireDocument, documentsDuSemestre, slug } from '@/lib/univ-export-donnees';
+import { exporterExcel, exporterPdf } from '@/lib/univ-export';
 
 type Etab = { nom: string; ville: string | null; adresse: string | null; telephone: string | null };
 type Donnees = { annee: string; semestre: number; etablissement: Etab; parcours: ResultatParcours[] };
@@ -92,6 +94,8 @@ export default function ResultatsUniversitairesPage() {
   const [chargement, setChargement] = useState(false);
   const [vue, setVue] = useState<Vue>('valides');
   const [parcoursId, setParcoursId] = useState('');
+  const [exportEnCours, setExportEnCours] = useState('');
+  const [msgExport, setMsgExport] = useState('');
 
   useEffect(() => {
     if (!/^\d{4}-\d{4}$/.test(annee)) return;
@@ -359,6 +363,27 @@ export default function ResultatsUniversitairesPage() {
     return <p className="text-sm text-gray-600">Aucun parcours à afficher pour cette sélection.</p>;
   };
 
+  // Export du document affiché (« courant ») ou de tous les documents du semestre (« tout »)
+  const exporter = async (format: 'excel' | 'pdf', portee: 'courant' | 'tout') => {
+    if (!d) return;
+    setMsgExport('');
+    const docs = portee === 'tout' ? documentsDuSemestre(d) : (() => { const x = construireDocument(vue, d, p); return x ? [x] : []; })();
+    if (docs.length === 0) { setMsgExport('Rien à exporter pour cette sélection.'); return; }
+    const nom = portee === 'tout' ? `Resultats_S${d.semestre}_${slug(d.annee)}_tous_les_documents` : docs[0].fichier;
+    setExportEnCours(`${format}-${portee}`);
+    try {
+      if (format === 'excel') exporterExcel(docs, d, nom);
+      else await exporterPdf(docs, d, refCode, nom);
+    } catch { setMsgExport("L'export a échoué. Réessayez."); }
+    finally { setExportEnCours(''); }
+  };
+  const BtnExport = ({ format, portee, label }: { format: 'excel' | 'pdf'; portee: 'courant' | 'tout'; label: string }) => (
+    <button onClick={() => exporter(format, portee)} disabled={!d || exportEnCours !== ''}
+      className="rounded-md py-2 text-sm border bg-white disabled:opacity-50">
+      {exportEnCours === `${format}-${portee}` ? 'Création…' : label}
+    </button>
+  );
+
   return (
     <>
       <style>{`
@@ -417,6 +442,13 @@ export default function ResultatsUniversitairesPage() {
             </div>
           )}
           <button onClick={() => window.print()} disabled={!d} className="w-full rounded-md py-2.5 text-sm bg-blue-600 text-white disabled:opacity-50">🖨️ Imprimer / PDF</button>
+          <div className="grid grid-cols-2 gap-2">
+            <BtnExport format="excel" portee="courant" label="📗 Excel (ce document)" />
+            <BtnExport format="pdf" portee="courant" label="📕 PDF (ce document)" />
+            <BtnExport format="excel" portee="tout" label="📗 Excel : tout le semestre" />
+            <BtnExport format="pdf" portee="tout" label="📕 PDF : tout le semestre" />
+          </div>
+          {msgExport && <p className="text-xs text-red-700">{msgExport}</p>}
         </div>
 
         <div className="zone-doc overflow-x-auto border rounded-lg bg-gray-50 p-2">

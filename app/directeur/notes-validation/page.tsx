@@ -23,6 +23,7 @@ type NoteDetail = {
   type: string;
   valeur: number;
   coefficient: number;
+  bareme: number;
 };
 
 const TYPE_LABEL: Record<string, string> = {
@@ -45,6 +46,7 @@ export default function NotesValidationPage() {
   const [notesDetail, setNotesDetail] = useState<NoteDetail[]>([]);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [validating, setValidating] = useState(false);
+  const [modification, setModification] = useState(false);
 
   const chargerCombos = useCallback(async (trimestreChoisi: number) => {
     setLoading(true);
@@ -143,7 +145,7 @@ export default function NotesValidationPage() {
 
     const { data: notesData, error } = await supabase
       .from('notes')
-      .select('id, eleve_id, type, valeur, coefficient')
+      .select('id, eleve_id, type, valeur, coefficient, bareme_max')
       .eq('classe_id', combo.classe_id)
       .eq('matiere_id', combo.matiere_id)
       .eq('annee_scolaire', anneeScolaire)
@@ -172,6 +174,7 @@ export default function NotesValidationPage() {
         type: n.type,
         valeur: Number(n.valeur),
         coefficient: Number(n.coefficient),
+        bareme: Number(n.bareme_max) || 20,
       };
     }).sort((a, b) => a.eleve_nom.localeCompare(b.eleve_nom));
 
@@ -261,11 +264,42 @@ export default function NotesValidationPage() {
     chargerCombos(trimestre);
   };
 
+  const modifierNote = async (n: NoteDetail) => {
+    const saisie = window.prompt(
+      `Nouvelle note de ${n.eleve_nom} ${n.eleve_prenom} (sur ${n.bareme}) :`,
+      String(n.valeur)
+    );
+    if (saisie === null) return;
+    setModification(true);
+    setMessage(null);
+    try {
+      const r = await fetch('/api/notes/correction', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ noteId: n.id, valeur: saisie }),
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error);
+      if (!j.inchangee) {
+        const valeur = Number(saisie.trim().replace(',', '.'));
+        setNotesDetail((liste) => liste.map((x) => (x.id === n.id ? { ...x, valeur } : x)));
+        window.alert(
+          j.prevenu
+            ? "Note modifiée. L'enseignant est prévenu."
+            : "Note modifiée, mais l'enseignant n'a PAS pu être prévenu."
+        );
+      }
+    } catch (e: any) {
+      window.alert('Erreur : ' + (e.message || 'modification impossible.'));
+    }
+    setModification(false);
+  };
+
   const moyenneParEleve = (eleveId: string) => {
     const notesEleve = notesDetail.filter((n) => n.eleve_id === eleveId);
     const sommeCoef = notesEleve.reduce((s, n) => s + n.coefficient, 0);
     if (sommeCoef === 0) return 0;
-    const sommePonderee = notesEleve.reduce((s, n) => s + n.valeur * n.coefficient, 0);
+    const sommePonderee = notesEleve.reduce((s, n) => s + n.valeur * (20 / n.bareme) * n.coefficient, 0);
     return Math.round((sommePonderee / sommeCoef) * 100) / 100;
   };
 
@@ -349,6 +383,10 @@ export default function NotesValidationPage() {
             <p className="text-gray-500 text-sm">Aucune note pour cette combinaison.</p>
           )}
 
+          {!loadingDetail && elevesUniques.length > 0 && (
+            <p className="text-xs text-gray-500">Touchez une note pour la modifier. L'enseignant sera prévenu.</p>
+          )}
+
           {!loadingDetail && elevesUniques.map((eleve) => {
             const notesEleve = notesDetail.filter((n) => n.eleve_id === eleve.eleve_id);
             return (
@@ -359,9 +397,14 @@ export default function NotesValidationPage() {
                 </div>
                 <div className="flex flex-wrap gap-2 text-xs text-gray-600">
                   {notesEleve.map((n) => (
-                    <span key={n.id} className="bg-gray-100 rounded px-2 py-0.5">
-                      {TYPE_LABEL[n.type] || n.type}: {n.valeur}/20 (coef {n.coefficient})
-                    </span>
+                    <button
+                      key={n.id}
+                      onClick={() => modifierNote(n)}
+                      disabled={modification}
+                      className="bg-gray-100 border rounded px-2 py-1.5 disabled:opacity-50"
+                    >
+                      {TYPE_LABEL[n.type] || n.type}: {n.valeur}/{n.bareme} (coef {n.coefficient}) ✏️
+                    </button>
                   ))}
                 </div>
               </div>

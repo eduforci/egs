@@ -38,6 +38,17 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    titre: 'ENSEIGNEMENT SUPÉRIEUR',
+    items: [
+      { label: 'Étudiants', href: '/direction/universite/etudiants', icon: '🎓' },
+      { label: 'Filières, UE et crédits', href: '/direction/universite', icon: '📚' },
+      { label: 'Notes et relevés de notes', href: '/direction/universite/releves', icon: '📝' },
+      { label: 'Résultats et listes', href: '/direction/universite/resultats', icon: '🏆' },
+      { label: 'Règles de validation', href: '/direction/universite/parametres', icon: '⚙️' },
+      { label: 'Importer des étudiants', href: '/direction/universite/etudiants/import', icon: '📥' },
+    ],
+  },
+  {
     titre: 'GESTION',
     items: [
       { label: 'Classes', href: '/chef/classes', icon: '🏫' },
@@ -60,7 +71,6 @@ const NAV_GROUPS: NavGroup[] = [
       { label: 'Transferts', href: '/transferts', icon: '🔁' },
       { label: 'Modèle de bulletin', href: '/direction/modele-bulletin', icon: '🎨' },
       { label: 'Clôture et conseil de classe', href: '/direction/cloture', icon: '🔒' },
-      { label: 'Études universitaires', href: '/direction/universite', icon: '🎓' },
       { label: 'Gestion RH', href: '/direction/rh', icon: '🗂️' },
       { label: "Rapport d'activité", href: '/direction/rapport-activite', icon: '📈' },
     ],

@@ -43,6 +43,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: 'Étudiants', href: '/direction/universite/etudiants', icon: '🎓' },
       { label: 'Filières, UE et crédits', href: '/direction/universite', icon: '📚' },
       { label: 'Notes et relevés de notes', href: '/direction/universite/releves', icon: '📝' },
+      { label: 'Emploi du temps par filière', href: '/direction/universite/emploi-du-temps', icon: '📅' },
       { label: 'Résultats et listes', href: '/direction/universite/resultats', icon: '🏆' },
       { label: 'Règles de validation', href: '/direction/universite/parametres', icon: '⚙️' },
       { label: 'Importer des étudiants', href: '/direction/universite/etudiants/import', icon: '📥' },

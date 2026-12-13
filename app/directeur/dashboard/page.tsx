@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client';
 import { useEspace } from '@/lib/use-espace';
 import { menuVisible } from '@/lib/menus-espaces';
 import AbsencesChart from './absences-chart';
+import DashboardSuperieur from './dashboard-superieur';
 
 type Stats = {
   nbClasses: number;
@@ -20,7 +21,7 @@ type DonneeJour = { jour: string; absences: number };
 
 const JOURS_LABEL = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
 
-export default function DashboardDirecteurEtudes() {
+function DashboardDirecteurEtudes() {
   const supabase = createClient();
   const [prenom, setPrenom] = useState('');
   const [etablissementNom, setEtablissementNom] = useState('');
@@ -275,4 +276,12 @@ export default function DashboardDirecteurEtudes() {
       </div>
     </div>
   );
+}
+
+// Une école qui n'a que l'espace supérieur (université, grande école) voit son propre tableau de bord.
+export default function DashboardDirecteurPage() {
+  const { visibles, pret } = useEspace();
+  if (!pret) return <p className="p-4 text-gray-500">Chargement...</p>;
+  if (visibles.length === 1 && visibles[0] === 'superieur') return <DashboardSuperieur />;
+  return <DashboardDirecteurEtudes />;
 }

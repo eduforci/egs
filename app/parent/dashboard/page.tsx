@@ -12,9 +12,13 @@ type Enfant = {
   matricule: string;
   absencesNonJustifiees: number;
   moyenneGenerale: number | null;
-  soldeAPayer: number;
+  frais: Frais | null | undefined;
   notes: NoteRecente[];
 };
+
+type Frais = { total: number; paye: number; reste: number };
+
+const francs = (n: number) => `${n.toLocaleString('fr-FR')} F`;
 
 type NoteRecente = {
   matiere: string;
@@ -128,21 +132,6 @@ export default function DashboardParent() {
         compteurAbsences.set(a.eleve_id, (compteurAbsences.get(a.eleve_id) || 0) + 1);
       });
 
-      // Solde à payer : somme des frais dus pour l'année active, tous frais confondus
-      const { data: fraisData } = idsEleves.length > 0
-        ? await supabase
-            .from('frais_scolarite')
-            .select('eleve_id, montant_total, montant_paye')
-            .in('eleve_id', idsEleves)
-            .eq('annee_scolaire', anneeScolaire)
-        : { data: [] };
-
-      const soldeParEleve = new Map<string, number>();
-      (fraisData || []).forEach((f) => {
-        const reste = Number(f.montant_total || 0) - Number(f.montant_paye || 0);
-        soldeParEleve.set(f.eleve_id, (soldeParEleve.get(f.eleve_id) || 0) + Math.max(reste, 0));
-      });
-
       // Moyenne générale : on réutilise generer_bulletin (même logique que les bulletins officiels)
       const moyenneParEleve = new Map<string, number | null>();
       await Promise.all(
@@ -201,7 +190,7 @@ export default function DashboardParent() {
           notes: (info?.notes || []) as NoteRecente[],
           absencesNonJustifiees: compteurAbsences.get(l.eleve_id) || 0,
           moyenneGenerale: moyenneParEleve.get(l.eleve_id) ?? null,
-          soldeAPayer: soldeParEleve.get(l.eleve_id) || 0,
+          frais: info ? info.frais : undefined,
         };
       });
 
@@ -286,19 +275,39 @@ export default function DashboardParent() {
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div>
               <div className="border rounded-lg p-2.5 text-center">
                 <p className="text-xs text-gray-500">Moyenne générale</p>
                 <p className="text-lg font-semibold">
                   {e.moyenneGenerale !== null ? `${e.moyenneGenerale.toFixed(2)}/20` : '—'}
                 </p>
               </div>
-              <div className="border rounded-lg p-2.5 text-center">
-                <p className="text-xs text-gray-500">Solde à payer</p>
-                <p className={`text-lg font-semibold ${e.soldeAPayer > 0 ? 'text-red-600' : 'text-green-600'}`}>
-                  {e.soldeAPayer.toLocaleString('fr-FR')} F
+            </div>
+
+            <div className="border rounded-lg p-2.5">
+              <p className="text-sm font-medium mb-1">Scolarité</p>
+              {e.frais ? (
+                <div className="grid grid-cols-3 gap-1 text-center">
+                  <div>
+                    <p className="text-xs text-gray-500">Total</p>
+                    <p className="text-sm font-semibold">{francs(e.frais.total)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Payé</p>
+                    <p className="text-sm font-semibold text-green-600">{francs(e.frais.paye)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">Reste à payer</p>
+                    <p className={`text-sm font-semibold ${e.frais.reste > 0 ? 'text-red-600' : 'text-green-600'}`}>
+                      {francs(e.frais.reste)}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-gray-500">
+                  {e.frais === null ? 'Frais non renseignés par l\'école.' : 'Montants indisponibles pour le moment.'}
                 </p>
-              </div>
+              )}
             </div>
 
             <div className="border rounded-lg p-2.5">

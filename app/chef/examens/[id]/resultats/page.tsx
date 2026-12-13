@@ -64,6 +64,7 @@ export default function ResultatsExamenPage() {
   const [stats, setStats] = useState<Statistiques | null>(null);
   const [parClasse, setParClasse] = useState<MoyenneGroupe[]>([]);
   const [parMatiere, setParMatiere] = useState<MoyenneMatiere[]>([]);
+  const [numerosTable, setNumerosTable] = useState<Record<string, string>>({});
 
   const [publieLe, setPublieLe] = useState<string | null>(null);
   const [publicationEnCours, setPublicationEnCours] = useState(false);
@@ -109,6 +110,20 @@ export default function ResultatsExamenPage() {
       if (resStats.error) throw new Error(`Erreur statistiques : ${resStats.error.message}`);
       if (resClasse.error) throw new Error(`Erreur par classe : ${resClasse.error.message}`);
       if (resMatiere.error) throw new Error(`Erreur par matière : ${resMatiere.error.message}`);
+
+      // Numéros de table : lus chez les candidats de l'examen (par paquets de 1000)
+      const numeros: Record<string, string> = {};
+      for (let debut = 0; ; debut += 1000) {
+        const { data: cands } = await supabase
+          .from('examens_candidats')
+          .select('eleve_id, numero_table')
+          .eq('examen_id', examenId)
+          .order('eleve_id')
+          .range(debut, debut + 999);
+        (cands ?? []).forEach((c: any) => { if (c.numero_table) numeros[c.eleve_id] = c.numero_table; });
+        if (!cands || cands.length < 1000) break;
+      }
+      setNumerosTable(numeros);
 
       setResultats((resResultats.data as Resultat[]) ?? []);
       setStats(resStats.data as Statistiques);
@@ -278,6 +293,7 @@ export default function ResultatsExamenPage() {
             <thead className="bg-gray-100">
               <tr>
                 <th className="text-left px-3 py-2">Rang</th>
+                <th className="text-left px-3 py-2 whitespace-nowrap">N° table</th>
                 <th className="text-left px-3 py-2">Candidat</th>
                 <th className="text-left px-3 py-2">Classe</th>
                 <th className="text-left px-3 py-2">Moyenne</th>
@@ -287,11 +303,12 @@ export default function ResultatsExamenPage() {
             </thead>
             <tbody>
               {resultats.length === 0 ? (
-                <tr><td colSpan={6} className="px-3 py-4 text-center text-gray-400">Aucun résultat.</td></tr>
+                <tr><td colSpan={7} className="px-3 py-4 text-center text-gray-400">Aucun résultat.</td></tr>
               ) : (
                 resultats.map((r) => (
                   <tr key={r.eleve_id} className="border-t">
                     <td className="px-3 py-2 font-semibold">{r.rang ?? '-'}</td>
+                    <td className="px-3 py-2 font-mono whitespace-nowrap">{numerosTable[r.eleve_id] ?? '—'}</td>
                     <td className="px-3 py-2">{r.nom} {r.prenom}</td>
                     <td className="px-3 py-2 text-gray-500">{r.classe_nom}</td>
                     <td className="px-3 py-2">

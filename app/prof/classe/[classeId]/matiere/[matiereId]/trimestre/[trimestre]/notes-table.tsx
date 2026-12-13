@@ -729,6 +729,39 @@ export default function NotesTable({
       setMessage("Erreur : des notes de cette page n'ont pas encore été envoyées. Attendez l'envoi avant de valider.");
       return;
     }
+    // Pas de verrouillage tant que tout ce qui est à l'écran n'est pas dans la base
+    const refuser = (texte: string) => {
+      setMessage("Erreur : " + texte);
+      window.alert(texte);
+    };
+    const { data: enBase, error: erreurLecture } = await supabase
+      .from("notes")
+      .select("eleve_id, evaluation_id, valeur")
+      .in("evaluation_id", evaluationsExistantes.map((ev) => ev.id));
+    if (erreurLecture) {
+      refuser("Impossible de vérifier les notes enregistrées. Vérifiez la connexion et réessayez. Rien n'a été verrouillé.");
+      return;
+    }
+    if (!enBase || enBase.length === 0) {
+      refuser("Aucune note n'est enregistrée. Touchez d'abord « Enregistrer les notes ». Rien n'a été verrouillé.");
+      return;
+    }
+    const notesEnBase = new Map(enBase.map((n) => [`${n.eleve_id}|${n.evaluation_id}`, Number(n.valeur)]));
+    const nonEnregistre = eleves.some(
+      (e) =>
+        evaluationsExistantes.some((ev) => {
+          const saisie = valeurs[e.id]?.[ev.id] ?? "";
+          const stockee = notesEnBase.get(`${e.id}|${ev.id}`);
+          return saisie === "" ? stockee !== undefined : parseNote(saisie) !== stockee;
+        }) ||
+        (valeurs[e.id]?.appreciation ?? "").trim() !== initial[e.id].appreciation.trim() ||
+        String(parseNote(bonus[e.id])) !== String(parseNote(initialBonus[e.id]))
+    );
+    if (nonEnregistre) {
+      refuser("Des saisies ne sont pas encore enregistrées. Touchez d'abord « Enregistrer les notes », rechargez la page, puis validez. Rien n'a été verrouillé.");
+      return;
+    }
+
     const confirmation = window.confirm(
       "Une fois validées, vous ne pourrez plus modifier ces notes vous-même. Seul le chef d'établissement ou une personne autorisée pourra les déverrouiller. Continuer ?"
     );

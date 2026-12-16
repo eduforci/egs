@@ -3,13 +3,6 @@
 import { useEffect, useRef, useState, ReactNode } from "react";
 import { useLangue } from "@/lib/i18n/provider";
 
-// ✏️ À MODIFIER : vos vrais tarifs
-const PLANS = [
-  { name: "Essentiel", desc: "Jusqu'à 200 élèves", price: "25 000 F", hot: false },
-  { name: "Établissement ★", desc: "Jusqu'à 600 élèves · tous les espaces", price: "50 000 F", hot: true },
-  { name: "Premium", desc: "Élèves illimités · multi-sites", price: "90 000 F", hot: false },
-];
-
 // ✏️ À MODIFIER : vos vrais espaces
 const SPACES = [
   { icon: "🏛️", name: "Direction", desc: "Pilotage, statistiques, validation" },
@@ -98,40 +91,31 @@ export default function LoginCarousel() {
       </ul>
     </div>,
 
-    // 4. Tarifs
-    <div key="pricing">
-      <div className="text-3xl mb-2">💰</div>
-      <h2 className="font-display text-lg font-semibold text-chalk mb-3">
-        {t("Tarifs d'abonnement")}
+    // 4. Offre sur mesure (sans tarifs : discussion directe)
+    <div key="offer">
+      <div className="text-3xl mb-2">🤝</div>
+      <h2 className="font-display text-lg font-semibold text-chalk mb-1">
+        {t("Une offre adaptée à votre école")}
       </h2>
-      <div className="space-y-2">
-        {PLANS.map((p) => (
-          <div
-            key={p.name}
-            className={
-              "flex items-center justify-between gap-3 rounded-2xl px-3 py-2.5 " +
-              (p.hot ? "bg-gradient-to-r from-blue-600 to-blue-500 text-white" : "bg-blue-50 text-chalk")
-            }
-          >
-            <div>
-              <b className="text-sm block">{t(p.name)}</b>
-              <span className={"text-xs " + (p.hot ? "text-blue-100" : "text-chalk/60")}>{t(p.desc)}</span>
-            </div>
-            <div className="font-display text-base whitespace-nowrap">
-              {p.price}
-              <span className="text-xs font-sans opacity-70">/{t("mois")}</span>
-            </div>
-          </div>
-        ))}
-      </div>
-      <p className="text-[11px] text-chalk/50 mt-2">
-        {t("Tarifs indicatifs en FCFA. Réduction pour paiement annuel.")}
+      <p className="text-sm text-chalk/60 mb-3">
+        {t("Chaque établissement est différent. Parlons-en directement pour définir ensemble la formule qui vous convient.")}
       </p>
+      <ul className="space-y-2.5 mb-4">
+        <Row icon="🎯">{t("Une proposition selon la taille de votre établissement")}</Row>
+        <Row icon="🧩">{t("Uniquement les espaces dont vous avez besoin")}</Row>
+        <Row icon="💬">{t("Réponse rapide, sans engagement")}</Row>
+      </ul>
+      <a
+        href="https://wa.me/2250575516214"
+        className="inline-flex items-center justify-center gap-2 w-full rounded-2xl bg-gradient-to-r from-blue-600 to-blue-500 text-white text-sm font-semibold px-4 py-2.5"
+      >
+        💬 {t("Discuter sur WhatsApp")}
+      </a>
     </div>,
 
     // 5. Contact / démo
     <div key="contact">
-      <div className="text-3xl mb-2">🤝</div>
+      <div className="text-3xl mb-2">📞</div>
       <h2 className="font-display text-lg font-semibold text-chalk mb-1">
         {t("Découvrez EGS en démo")}
       </h2>

@@ -34,7 +34,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: 'Enseignants', href: '/chef/enseignants', icon: '👨‍🏫' },
       { label: 'Élèves', href: '/chef/eleves', icon: '🎓' },
       { label: 'Répartir en classes', href: '/chef/eleves/repartition', icon: '🔀' },
-{ label: 'Répartition automatique', href: '/chef/eleves/repartition-auto', icon: '⚖️' },
+      { label: 'Répartition automatique', href: '/chef/eleves/repartition-auto', icon: '⚖️' },
       { label: 'Parents', href: '/chef/parents', icon: '👨‍👩‍👧' },
       { label: 'Personnel', href: '/chef/personnel', icon: '🧑‍💼' },
       { label: 'Gestion RH', href: '/direction/rh', icon: '🗂️' },
@@ -86,6 +86,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     titre: 'DOCUMENTS',
     items: [
+      { label: 'Diplômes', href: '/chef/diplomes', icon: '🎓' },
       { label: 'Documents élèves', href: '/direction/documents', icon: '📁' },
       { label: 'Documents enseignants', href: '/direction/documents-enseignants', icon: '📁' },
     ],

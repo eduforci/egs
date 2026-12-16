@@ -55,6 +55,7 @@ export const ROUTES_PAR_ESPACE: Record<string, EspaceCode[]> = {
   '/direction/remontee/cepe': ['primaire'],
 
   // Supérieur uniquement
+  '/chef/diplomes': SUPERIEUR,
   '/direction/universite': SUPERIEUR,
   '/direction/vacations': SUPERIEUR, // inclut /direction/vacations/contrats
 };

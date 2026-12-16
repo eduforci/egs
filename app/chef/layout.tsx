@@ -86,7 +86,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     titre: 'DOCUMENTS',
     items: [
-      { label: 'Diplômes', href: '/chef/diplomes', icon: '🎓' },
+      { label: 'Diplômes', href: '/direction/universite/diplomes', icon: '📜' },
       { label: 'Documents élèves', href: '/direction/documents', icon: '📁' },
       { label: 'Documents enseignants', href: '/direction/documents-enseignants', icon: '📁' },
     ],

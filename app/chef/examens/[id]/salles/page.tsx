@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
+import EnteteOfficielle from '@/components/examens/EnteteOfficielle';
 import {
   anneeCourte, genererNumeros, prefixeExamen, repartirSalles,
 } from '@/lib/examens-salles';
@@ -78,7 +79,6 @@ export default function SallesExamenPage() {
   const examenId = params?.id as string;
   const supabase = useMemo(() => createClient(), []);
   const [examen, setExamen] = useState<any>(null);
-  const [etab, setEtab] = useState('');
   const [cands, setCands] = useState<Cand[]>([]);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [cols, setCols] = useState<ColsParSalle>({});
@@ -100,8 +100,6 @@ export default function SallesExamenPage() {
       if (e1) throw new Error(e1.message);
       setExamen(ex);
       setParSalle(ex.candidats_par_salle ? String(ex.candidats_par_salle) : '');
-      const { data: et } = await supabase.from('etablissements').select('nom').eq('id', ex.etablissement_id).single();
-      setEtab(et?.nom ?? '');
       // candidats (pagination 1000)
       let brut: any[] = [];
       let avecSerie = true;
@@ -231,11 +229,15 @@ export default function SallesExamenPage() {
 
   if (loading) return <div className="p-4 text-sm">Chargement…</div>;
 
+  // En-tête officiel (République, Ministère, DRENAET, école) + titre du document
   const entete = (titre: string, s?: { n: number; serie: string | null }) => (
-    <div className="mb-3 text-center">
-      <div className="text-xs">{etab}</div>
-      <div className="font-bold">{titre} — {examen?.nom} {examen?.annee_scolaire ?? ''}</div>
-      {s && <div className="text-sm">Salle {s.n}{s.serie ? ` — Série ${s.serie}` : ''}</div>}
+    <div>
+      <EnteteOfficielle examenId={examenId} titre={`${titre.toUpperCase()} — ${examen?.nom ?? ''}`} />
+      {s && (
+        <div className="text-center text-sm font-semibold mb-3">
+          Salle {s.n}{s.serie ? ` — Série ${s.serie}` : ''}
+        </div>
+      )}
     </div>
   );
 

@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
+import EnteteOfficielle from '@/components/examens/EnteteOfficielle';
 
 type Resultat = {
   eleve_id: string;
@@ -52,6 +53,15 @@ const ONGLETS = [
   { value: 'matiere', label: 'Par matière' },
   { value: 'palmares', label: 'Palmarès' },
 ];
+
+const TITRES_ONGLETS: Record<string, string> = {
+  individuels: 'RÉSULTATS INDIVIDUELS',
+  statistiques: 'STATISTIQUES DES RÉSULTATS',
+  classe: 'RÉSULTATS PAR CLASSE',
+  serie: 'RÉSULTATS PAR SÉRIE',
+  matiere: 'RÉSULTATS PAR MATIÈRE',
+  palmares: 'PALMARÈS',
+};
 
 export default function ResultatsExamenPage() {
   const params = useParams();
@@ -286,6 +296,9 @@ export default function ResultatsExamenPage() {
         ))}
       </div>
 
+      {/* En-tête officiel (République, Ministère, DRENAET, école) */}
+      <EnteteOfficielle examenId={examenId} titre={`${TITRES_ONGLETS[onglet] ?? 'RÉSULTATS'} — ${examenNom}`} />
+
       {/* Résultats individuels */}
       {onglet === 'individuels' && (
         <div className="border rounded-lg overflow-x-auto">
@@ -467,7 +480,7 @@ export default function ResultatsExamenPage() {
           {major && (
             <div className="border-2 border-amber-400 bg-amber-50 rounded-lg p-4 text-center">
               <p className="text-xs text-amber-700 font-semibold uppercase mb-1">Major de l'examen</p>
-              <p className="text-lg font-bold">{major.nom} {major.prenom}</p>
+               <p className="text-lg font-bold">{major.nom} {major.prenom}</p>
               <p className="text-sm text-gray-600">{major.classe_nom} · {major.moyenne}/20</p>
             </div>
           )}
@@ -497,7 +510,7 @@ export default function ResultatsExamenPage() {
               {top20.length === 0 && <p className="px-3 py-3 text-sm text-gray-400">Aucun candidat classé.</p>}
             </div>
           </div>
-     </div>
+        </div>
       )}
     </main>
   );

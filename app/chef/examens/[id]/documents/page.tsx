@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
+import EnteteOfficielle from '@/components/examens/EnteteOfficielle';
 
 type Examen = {
   nom: string; categorie: string; type: string; niveau: string; serie: string | null;
@@ -249,6 +250,9 @@ export default function ExamenDocumentsPage() {
         </div>
       </div>
 
+      {/* En-tête officiel (République, Ministère, DRENAET, école) */}
+      <EnteteOfficielle examenId={examenId} />
+
       {/* En-tête commun à tous les documents imprimés */}
       <div className="border rounded-lg p-4 print:border-none print:p-0 bg-white text-sm">
         <div className="text-center mb-4 border-b pb-3">
@@ -346,6 +350,8 @@ export default function ExamenDocumentsPage() {
             <div className="space-y-4">
               {candidats.map((c) => (
                 <div key={c.eleve_id} className="border-2 rounded-lg p-4 break-inside-avoid">
+                  <p className="text-center text-[10px] font-semibold uppercase">République de Côte d'Ivoire</p>
+                  <p className="text-center text-[10px] italic mb-2">Union - Discipline - Travail</p>
                   <p className="text-center font-semibold text-xs uppercase mb-2">
                     {examen.organisateur ?? etablissementNom}
                   </p>
@@ -435,7 +441,7 @@ export default function ExamenDocumentsPage() {
                     <td className="px-2 py-1.5">{r.rang ?? '-'}</td>
                     <td className="px-2 py-1.5">{r.nom}</td>
                     <td className="px-2 py-1.5">{r.prenom}</td>
-                    <td className="px-2 py-1.5">{r.matricule}</td>
+                     <td className="px-2 py-1.5">{r.matricule}</td>
                     <td className="px-2 py-1.5">{r.classe_nom}</td>
                     <td className="px-2 py-1.5">{r.moyenne}/20</td>
                     <td className="px-2 py-1.5">{r.mention}</td>
@@ -447,7 +453,7 @@ export default function ExamenDocumentsPage() {
           </>
         )}
 
-               {/* PALMARÈS */}
+        {/* PALMARÈS */}
         {document === 'palmares' && (
           <>
             <h3 className="font-semibold text-center mb-3">PALMARÈS OFFICIEL</h3>
@@ -556,5 +562,3 @@ export default function ExamenDocumentsPage() {
     </main>
   );
               }
-
-            

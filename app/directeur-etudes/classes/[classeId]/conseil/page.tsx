@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
 
 type Disc = {
   discipline: string
@@ -667,7 +666,6 @@ async function pdfFiche(d: Pv) {
 export default function ConseilDeClassePage() {
   const params = useParams()
   const classeId = String(params?.classeId || '')
-  const [annee, setAnnee] = useState<string | null>(null)
   const [trimestre, setTrimestre] = useState(1)
   const [onglet, setOnglet] = useState<'pv' | 'fiche'>('pv')
   const [data, setData] = useState<Pv | null>(null)
@@ -676,39 +674,20 @@ export default function ConseilDeClassePage() {
   const [export_, setExport] = useState(false)
 
   useEffect(() => {
-    const supabase = createClient()
-    supabase
-      .from('classes')
-      .select('annee_scolaire')
-      .eq('id', classeId)
-      .single()
-      .then(({ data: c, error }) => {
-        if (error || !c) {
-          setErreur('Classe introuvable ou accès refusé.')
-          setChargement(false)
-          return
-        }
-        setAnnee(c.annee_scolaire)
-      })
-  }, [classeId])
-
-  useEffect(() => {
-    if (!annee) return
-    const supabase = createClient()
     setChargement(true)
     setErreur(null)
-    supabase
-      .rpc('pv_conseil_classe', { p_classe_id: classeId, p_trimestre: trimestre, p_annee: annee })
-      .then(({ data: res, error }) => {
-        if (error) {
-          setErreur(error.message)
-          setData(null)
-        } else {
-          setData(res as Pv)
-        }
-        setChargement(false)
+    fetch(`/api/directeur-etudes/classes/${classeId}/conseil?trimestre=${trimestre}`)
+      .then((res) => res.json())
+      .then((json) => {
+        if (json.error) throw new Error(json.error)
+        setData(json as Pv)
       })
-  }, [annee, trimestre, classeId])
+      .catch((e) => {
+        setErreur(e.message)
+        setData(null)
+      })
+      .finally(() => setChargement(false))
+  }, [trimestre, classeId])
 
   async function exporter() {
     if (!data) return

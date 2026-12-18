@@ -17,11 +17,12 @@ type Matrice = {
 type Entete = {
   etablissement: {
     nom: string; adresse: string | null; telephone: string | null; code_etablissement: string | null;
-    dren: string | null; statut_juridique: string | null;
+    dren: string | null; statut_juridique: string | null; logo_url?: string | null;
   } | null;
   classe: { nom: string; niveau: string; annee_scolaire: string };
   professeurPrincipal: string;
   sexes: Record<string, string>;
+  photos?: Record<string, string>;
 };
 
 const MENTIONS: Record<string, string> = {
@@ -48,7 +49,7 @@ const aujourdhui = () => new Date().toISOString().slice(0, 10);
 export default function ConseilDocumentsPage() {
   const classeId = useParams()?.classeId as string;
   const [trimestre, setTrimestre] = useState(1);
-  const [doc, setDoc] = useState<'fiche' | 'pv'>('fiche');
+  const [doc, setDoc] = useState<'fiche' | 'pv' | 'honneur'>('fiche');
   const [eleves, setEleves] = useState<EleveCloture[]>([]);
   const [matrice, setMatrice] = useState<Matrice | null>(null);
   const [entete, setEntete] = useState<Entete | null>(null);
@@ -65,6 +66,7 @@ export default function ConseilDocumentsPage() {
   const [secretaire, setSecretaire] = useState('');
   const [presents, setPresents] = useState('');
   const [observations, setObservations] = useState('');
+  const [titreSignataire, setTitreSignataire] = useState('Le Principal');
 
   const charger = useCallback(async () => {
     setChargement(true);
@@ -126,6 +128,9 @@ export default function ConseilDocumentsPage() {
   const nomClasse = entete?.classe.nom ?? matrice?.classe ?? '';
   const annee = entete?.classe.annee_scolaire ?? matrice?.annee ?? '';
   const sexes = entete?.sexes ?? {};
+  const photos = entete?.photos ?? {};
+  const laureats = lignes.filter((l) => !l.nonClasse && l.mention.startsWith('tableau_honneur'));
+  const trimLabel = ['1er', '2e', '3e'][trimestre - 1] ?? `${trimestre}e`;
   const sansAppreciation = lignes.filter((l) => !l.nonClasse && !l.appreciation && !l.mention).length;
 
   const entetePage = (
@@ -164,11 +169,26 @@ export default function ConseilDocumentsPage() {
   return (
     <main className="p-4 max-w-4xl mx-auto pb-16">
       <style>{`@media print {
-        @page { size: ${doc === 'fiche' ? 'A4 landscape' : 'A4 portrait'}; margin: 10mm; }
+        @page { size: ${doc === 'pv' ? 'A4 portrait' : 'A4 landscape'}; margin: 10mm; }
         body { background: #fff; }
         .zone-impression { font-size: ${doc === 'fiche' ? '10px' : '12px'}; }
         .zone-impression td, .zone-impression th { padding: 2px 4px; }
-      }`}</style>
+      }
+      .certificat { width: 277mm; height: 189mm; box-sizing: border-box; padding: 3mm; border: 2mm solid #E8821E; background: #fff;
+        margin: 0 auto 8mm; font-family: Georgia, 'Times New Roman', serif; color: #111; break-after: page; page-break-after: always;
+        -webkit-print-color-adjust: exact; print-color-adjust: exact; overflow: hidden; }
+      .certificat:last-child { break-after: auto; page-break-after: auto; }
+      .certificat .cadre { height: 100%; box-sizing: border-box; border: 1.6mm solid #1B7F5B; padding: 5mm 10mm; display: flex; flex-direction: column; }
+      .certificat .haut { display: flex; justify-content: space-between; align-items: flex-start; gap: 6mm; font-size: 8.5pt; line-height: 1.3; }
+      .certificat .haut .g { width: 75mm; font-weight: 600; }
+      .certificat .haut .d { width: 75mm; text-align: right; font-weight: 600; }
+      .certificat .photo { width: 30mm; height: 36mm; object-fit: cover; border: 0.4mm solid #999; background: #f3f3f3; }
+      .certificat .logo { height: 16mm; max-width: 30mm; object-fit: contain; margin-top: 2mm; }
+      .certificat h2 { text-align: center; font-size: 40pt; font-weight: 700; color: #B8902B; margin: 4mm 0 2mm; letter-spacing: 0.5mm; }
+      .certificat .corps { font-size: 16pt; line-height: 1.7; text-align: center; margin: 4mm 6mm 0; }
+      .certificat .signature { margin-top: auto; display: flex; justify-content: space-between; align-items: flex-end; font-size: 12pt; }
+      @media screen { .certificat { box-shadow: 0 1px 6px rgba(0,0,0,.25); } }
+      @media print { .certificat { margin: 0 auto; } }`}</style>
 
       <div className="print:hidden space-y-3 mb-4">
         <div className="flex items-center justify-between gap-2">
@@ -187,9 +207,9 @@ export default function ConseilDocumentsPage() {
         </div>
 
         <div className="flex gap-1 text-sm">
-          {([['fiche', 'Fiche de conseil'], ['pv', 'Procès-verbal']] as const).map(([k, l]) => (
+          {([['fiche', 'Fiche de conseil'], ['pv', 'Procès-verbal'], ['honneur', 'Tableau d\'honneur']] as const).map(([k, l]) => (
             <button key={k} onClick={() => setDoc(k)}
-              className={`flex-1 border rounded-md py-2 ${doc === k ? 'bg-blue-600 text-white' : 'bg-white'}`}>{l}</button>
+              className={`flex-1 border rounded-md py-2 text-xs ${doc === k ? 'bg-blue-600 text-white' : 'bg-white'}`}>{l}</button>
           ))}
         </div>
 
@@ -204,6 +224,23 @@ export default function ConseilDocumentsPage() {
           <p className="text-xs text-orange-700 bg-orange-50 border border-orange-200 rounded-md p-2">
             {sansAppreciation} élève(s) n'ont ni mention ni appréciation. Saisissez-les d'abord dans l'onglet « Conseil de classe » de la clôture.
           </p>
+        )}
+
+        {doc === 'honneur' && !chargement && !erreur && (
+          <div className="border rounded-lg p-3 bg-gray-50 space-y-2">
+            <p className="text-xs text-gray-600">
+              {laureats.length} certificat(s) : un par élève ayant une mention « Tableau d'honneur » (saisie dans l'onglet « Conseil de classe » de la clôture).
+              Ces champs servent seulement à l'impression.
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <div><label className="block text-xs text-gray-600 mb-1">Fait le</label>
+                <input type="date" value={dateConseil} onChange={(e) => setDateConseil(e.target.value)} className={champ} /></div>
+              <div><label className="block text-xs text-gray-600 mb-1">Titre du signataire</label>
+                <input value={titreSignataire} onChange={(e) => setTitreSignataire(e.target.value)} className={champ} /></div>
+            </div>
+            <input value={president} onChange={(e) => setPresident(e.target.value)} placeholder="Nom du signataire (ex. KOUAME KOUAKOU LAZARE)" className={champ} />
+            <p className="text-xs text-gray-500">Pour imprimer : bouton Imprimer, puis « Enregistrer en PDF » si besoin. Le cachet se pose à la main sur la feuille.</p>
+          </div>
         )}
 
         {doc === 'pv' && !chargement && !erreur && (
@@ -230,7 +267,55 @@ export default function ConseilDocumentsPage() {
 
       {!chargement && !erreur && matrice && entete && (
         <div className="zone-impression">
-          {entetePage}
+          {doc === 'honneur' && (
+            <div className="overflow-x-auto print:overflow-visible">
+              {laureats.length === 0 && (
+                <p className="text-sm text-gray-500 print:hidden">Aucun élève n'a de mention Tableau d'honneur pour ce trimestre.</p>
+              )}
+              {laureats.map((l) => {
+                const sx = sexes[l.id];
+                const inscrit = estFille(sx) ? 'inscrite' : estGarcon(sx) ? 'inscrit' : 'inscrit(e)';
+                const photo = photos[l.id];
+                return (
+                  <div key={l.id} className="certificat">
+                    <div className="cadre">
+                      <div className="haut">
+                        <div className="g">
+                          <p>MINISTÈRE DE L'ÉDUCATION NATIONALE, DE L'ALPHABÉTISATION ET DE L'ENSEIGNEMENT TECHNIQUE</p>
+                          {etab?.dren && <p style={{ fontWeight: 400 }}>{etab.dren}</p>}
+                          <p style={{ marginTop: '2mm' }}>{etab?.nom ?? ''}</p>
+                          {etab?.logo_url && <img src={etab.logo_url} alt="" className="logo" />}
+                        </div>
+                        {photo
+                          ? <img src={photo} alt="" className="photo" />
+                          : <div className="photo" />}
+                        <div className="d">
+                          <p>RÉPUBLIQUE DE CÔTE D'IVOIRE</p>
+                          <p style={{ fontWeight: 400, fontStyle: 'italic' }}>Union - Discipline - Travail</p>
+                        </div>
+                      </div>
+                      <h2>Tableau d'honneur</h2>
+                      <p className="corps">
+                        L'élève <strong>{l.nom} {l.prenom}</strong>{l.matricule ? <> Matricule <strong>{l.matricule}</strong></> : null} en classe de{' '}
+                        <strong>{nomClasse}</strong> ayant obtenu une moyenne de <strong>{fmt(l.moyenne)}</strong> est {inscrit} au{' '}
+                        <strong>{MENTIONS[l.mention]}</strong> pour sa bonne conduite et son travail durant le {trimLabel} trimestre de l'année scolaire {annee}.
+                      </p>
+                      <div className="signature">
+                        <span />
+                        <div style={{ textAlign: 'center', minWidth: '70mm' }}>
+                          <p>Fait le {dateFr(dateConseil)}</p>
+                          <p style={{ fontWeight: 700, marginTop: '1mm' }}>{titreSignataire.toUpperCase()}</p>
+                          <p style={{ marginTop: '16mm', fontWeight: 700 }}>{president}</p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {doc !== 'honneur' && entetePage}
 
           {doc === 'fiche' && (
             <>

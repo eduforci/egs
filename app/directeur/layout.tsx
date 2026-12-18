@@ -73,7 +73,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: 'Transferts', href: '/transferts', icon: '🔁' },
       { label: 'Modèle de bulletin', href: '/direction/modele-bulletin', icon: '🎨' },
       { label: 'Clôture et conseil de classe', href: '/direction/cloture', icon: '🔒' },
-      { label: 'PV et conseil de classe', href: '/chef/classes?pv=1', icon: '📋' },
+            { label: 'PV et conseil de classe', href: '/directeur-etudes/conseil', icon: '📋' },
       { label: 'Gestion RH', href: '/direction/rh', icon: '🗂️' },
       { label: "Rapport d'activité", href: '/direction/rapport-activite', icon: '📈' },
     ],

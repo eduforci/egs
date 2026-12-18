@@ -712,7 +712,7 @@ function formatImage(dataUrl: string) {
   return dataUrl.startsWith('data:image/png') ? 'PNG' : 'JPEG'
 }
 
-async function pdfHonneur(d: Pv, laureats: Laureat[]) {
+async function pdfHonneur(d: Pv, laureats: Laureat[], signataire: { nom: string; titre: string }) {
   const { jsPDF } = await chargerPdf()
   const doc: any = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' })
   const e = d.etablissement
@@ -740,11 +740,11 @@ async function pdfHonneur(d: Pv, laureats: Laureat[]) {
     doc.text(e.nom, 16, 36)
 
     // En-tête droite
-    doc.text("REPUBLIQUE DE COTE D'IVOIRE", 281, 19, { align: 'right' })
+    doc.text("REPUBLIQUE DE COTE D'IVOIRE", 252, 19, { align: 'right' })
     doc.setFont('helvetica', 'italic')
-    doc.text('Union - Discipline - Travail', 281, 23, { align: 'right' })
+    doc.text('Union - Discipline - Travail', 252, 23, { align: 'right' })
     if (armoirie) {
-      try { doc.addImage(armoirie, formatImage(armoirie), 263, 27, 18, 18) } catch { /* image ignorée */ }
+      try { doc.addImage(armoirie, formatImage(armoirie), 258, 14, 24, 24) } catch { /* image ignorée */ }
     }
 
     // Photo de l'élève (centre)
@@ -798,14 +798,25 @@ async function pdfHonneur(d: Pv, laureats: Laureat[]) {
     doc.setFontSize(10)
     doc.text(`Fait à ${e.ville || '............'}, le ${d.date_edition}`, 275, 166, { align: 'right' })
     doc.setFont('helvetica', 'bold')
-    doc.text((e.signataire_titre || "Le Chef d'établissement").toUpperCase(), 275, 172, { align: 'right' })
-    doc.text((e.signataire_nom || '').toUpperCase(), 275, 190, { align: 'right' })
+    doc.text((signataire.titre || "Le Chef d'établissement").toUpperCase(), 275, 172, { align: 'right' })
+    doc.text(signataire.nom.toUpperCase(), 275, 190, { align: 'right' })
   }
 
-  doc.save(`Tableau-honneur-${d.classe.nom}-T${d.trimestre}.pdf`)
+  const nomFichier = laureats.length === 1 ? `${laureats[0].nom}-${laureats[0].prenom}` : d.classe.nom
+  doc.save(`Tableau-honneur-${nomFichier}-T${d.trimestre}.pdf`.replace(/[^A-Za-z0-9._-]+/g, '-'))
 }
 
-function ListeHonneur({ laureats, chargement }: { laureats: Laureat[]; chargement: boolean }) {
+function ListeHonneur({
+  laureats, chargement, signataire, setSignataire, armoirie, enCours, onCertificat,
+}: {
+  laureats: Laureat[]
+  chargement: boolean
+  signataire: { nom: string; titre: string }
+  setSignataire: (v: { nom: string; titre: string }) => void
+  armoirie: boolean
+  enCours: string | null
+  onCertificat: (l: Laureat) => void
+}) {
   if (chargement) return <p className="text-sm text-gray-500">Recherche des élèves méritants…</p>
   if (laureats.length === 0)
     return (
@@ -813,29 +824,60 @@ function ListeHonneur({ laureats, chargement }: { laureats: Laureat[]; chargemen
         Aucun élève n'a une moyenne de 12 ou plus ce trimestre.
       </p>
     )
+  const pret = signataire.nom.trim().length > 0
   return (
     <div>
+      <div className="mb-3 space-y-2 rounded border border-gray-300 bg-gray-50 p-3">
+        <p className="text-sm font-semibold">Qui signe les certificats ?</p>
+        <input
+          value={signataire.titre}
+          onChange={(ev) => setSignataire({ ...signataire, titre: ev.target.value })}
+          placeholder="Titre (ex. Le Principal, Le Proviseur, Le Directeur)"
+          className="w-full rounded border px-2 py-1.5 text-sm"
+        />
+        <input
+          value={signataire.nom}
+          onChange={(ev) => setSignataire({ ...signataire, nom: ev.target.value })}
+          placeholder="Nom du signataire (obligatoire)"
+          className="w-full rounded border px-2 py-1.5 text-sm"
+        />
+        {!pret && <p className="text-xs text-red-600">Écris le nom du signataire pour pouvoir générer un certificat.</p>}
+        {!armoirie && (
+          <p className="text-xs text-amber-700">
+            Les armoiries ne sont pas enregistrées : ajoute-les dans « Établissement » pour qu'elles s'affichent en haut à droite.
+          </p>
+        )}
+      </div>
       <p className="mb-2 text-xs text-gray-600">
-        {laureats.length} élève(s) au Tableau d'honneur. Un certificat par élève sera généré dans le PDF.
+        {laureats.length} élève(s) au Tableau d'honneur. Touche « Certificat » sur la ligne d'un élève pour obtenir son PDF.
       </p>
       <table className="w-full border-collapse">
         <thead>
           <tr>
             <th className={th}>N°</th>
-            <th className={th}>Matricule</th>
             <th className={th}>Nom et prénoms</th>
-            <th className={th}>Moyenne</th>
+            <th className={th}>Moy.</th>
             <th className={th}>Mention</th>
+            <th className={th}></th>
           </tr>
         </thead>
         <tbody>
           {laureats.map((l, i) => (
             <tr key={l.id}>
               <td className={cell + ' text-center'}>{i + 1}</td>
-              <td className={cell}>{l.matricule}</td>
-              <td className={cell}>{l.nom} {l.prenom}</td>
+              <td className={cell}>{l.nom} {l.prenom}<div className="text-[10px] text-gray-500">{l.matricule}</div></td>
               <td className={cell + ' text-center'}>{virgule(l.moyenne)}</td>
               <td className={cell}>{LIBELLE_MENTION[l.mention]}</td>
+              <td className={cell + ' text-center'}>
+                <button
+                  onClick={() => onCertificat(l)}
+                  disabled={!pret || enCours !== null}
+                  className="rounded px-2 py-1 text-xs text-white disabled:opacity-40"
+                  style={{ background: '#0B3D2E' }}
+                >
+                  {enCours === l.id ? '…' : 'Certificat'}
+                </button>
+              </td>
             </tr>
           ))}
         </tbody>
@@ -857,6 +899,28 @@ export default function ConseilDeClassePage() {
   const [export_, setExport] = useState(false)
   const [laureats, setLaureats] = useState<Laureat[]>([])
   const [chargementH, setChargementH] = useState(true)
+  const [signataire, setSignataire] = useState({ nom: '', titre: '' })
+  const [enCours, setEnCours] = useState<string | null>(null)
+
+  // Pré-remplit le signataire avec celui de l'établissement (modifiable avant chaque certificat)
+  useEffect(() => {
+    if (data) {
+      setSignataire((s) => ({
+        nom: s.nom || data.etablissement.signataire_nom || '',
+        titre: s.titre || data.etablissement.signataire_titre || 'Le Principal',
+      }))
+    }
+  }, [data])
+
+  async function certificat(l: Laureat) {
+    if (!data || !signataire.nom.trim()) return
+    setEnCours(l.id)
+    try {
+      await pdfHonneur(data, [l], signataire)
+    } finally {
+      setEnCours(null)
+    }
+  }
 
   // Élèves au Tableau d'honneur : mention enregistrée au conseil, sinon calculée (12 / 14 / 16)
   useEffect(() => {
@@ -910,7 +974,6 @@ export default function ConseilDeClassePage() {
     setExport(true)
     try {
       if (onglet === 'pv') await pdfPv(data)
-      else if (onglet === 'honneur') await pdfHonneur(data, laureats)
       else await pdfFiche(data)
     } finally {
       setExport(false)
@@ -971,14 +1034,14 @@ export default function ConseilDeClassePage() {
         >
           Tableau d'honneur
         </button>
-        <button
+        {onglet !== 'honneur' && <button
           onClick={exporter}
-          disabled={!data || !!vide || export_ || (onglet === 'honneur' && laureats.length === 0)}
+          disabled={!data || !!vide || export_}
           className="ml-auto rounded px-3 py-1.5 text-sm text-white disabled:opacity-40"
           style={{ background: '#0B3D2E' }}
         >
-          {export_ ? 'Génération…' : onglet === 'honneur' ? 'Télécharger les certificats' : 'Télécharger PDF'}
-        </button>
+          {export_ ? 'Génération…' : 'Télécharger PDF'}
+        </button>}
       </div>
 
       {chargement && <p className="text-sm text-gray-500">Calcul en cours…</p>}
@@ -988,7 +1051,17 @@ export default function ConseilDeClassePage() {
           Aucune note saisie pour ce trimestre dans cette classe : rien à afficher.
         </p>
       )}
-      {onglet === 'honneur' && <ListeHonneur laureats={laureats} chargement={chargementH} />}
+      {onglet === 'honneur' && (
+        <ListeHonneur
+          laureats={laureats}
+          chargement={chargementH || (!data && !erreur)}
+          signataire={signataire}
+          setSignataire={setSignataire}
+          armoirie={!!data?.etablissement.armoirie_url}
+          enCours={enCours}
+          onCertificat={certificat}
+        />
+      )}
       {onglet !== 'honneur' && !chargement && data && !vide && (onglet === 'pv' ? <PvSimple d={data} /> : <FicheStats d={data} />)}
     </div>
   )

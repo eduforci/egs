@@ -30,7 +30,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: 'Accès refusé.' }, { status: 403 });
 
   const { data: etab } = await admin.from('etablissements')
-    .select('nom, adresse, telephone, code_etablissement, dren, statut_juridique')
+    .select('nom, adresse, telephone, code_etablissement, dren, statut_juridique, logo_url')
     .eq('id', classe.etablissement_id).single();
 
   // Professeur principal : complément de service de type PP pour cette classe et cette année
@@ -48,10 +48,16 @@ export async function GET(req: Request) {
   const rs = await admin.from('eleves').select('id, sexe').eq('classe_id', classeId);
   if (!rs.error) (rs.data ?? []).forEach((e: any) => { if (e.sexe) sexes[e.id] = String(e.sexe); });
 
+  // Photos des élèves (pour les certificats de tableau d'honneur)
+  const photos: Record<string, string> = {};
+  const rp = await admin.from('eleves').select('id, photo_url').eq('classe_id', classeId);
+  if (!rp.error) (rp.data ?? []).forEach((e: any) => { if (e.photo_url) photos[e.id] = String(e.photo_url); });
+
   return NextResponse.json({
     etablissement: etab ?? null,
     classe: { nom: classe.nom, niveau: classe.niveau ?? '', annee_scolaire: classe.annee_scolaire },
     professeurPrincipal,
     sexes,
+    photos,
   });
 }

@@ -38,7 +38,13 @@ export default function Landing() {
   return (
     <div className="egs">
       <header className="egs-top">
-        <div className="egs-brand"><i>🎓</i>EGS</div>
+        <div className="egs-brand">
+          <img
+            src="/logo-egs.png"
+            alt="EGS - Espace de Gestion Scolaire"
+            style={{ height: 52, width: "auto", display: "block" }}
+          />
+        </div>
         <nav className="egs-nav">
           <a className="egs-btn" href="#contact">Démo</a>
           <Link className="egs-btn main" href={APP_URL}>Se connecter</Link>
@@ -125,4 +131,4 @@ export default function Landing() {
       </footer>
     </div>
   );
-}
+            }

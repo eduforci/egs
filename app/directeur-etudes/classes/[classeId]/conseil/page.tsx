@@ -661,17 +661,233 @@ async function pdfFiche(d: Pv) {
   doc.save(`Fiche-conseil-${d.classe.nom}-T${d.trimestre}.pdf`)
 }
 
+/* ---------------------- Tableau d'honneur ---------------------- */
+
+type Laureat = {
+  id: string
+  matricule: string
+  nom: string
+  prenom: string
+  moyenne: number
+  mention: string
+  sexe: string
+  photo: string | null
+}
+
+const LIBELLE_MENTION: Record<string, string> = {
+  tableau_honneur_felicitations: "Tableau d'Honneur + Félicitations",
+  tableau_honneur_encouragements: "Tableau d'Honneur + Encouragements",
+  tableau_honneur: "Tableau d'Honneur",
+}
+
+function mentionCalculee(m: number) {
+  return m >= 16 ? 'tableau_honneur_felicitations' : m >= 14 ? 'tableau_honneur_encouragements' : m >= 12 ? 'tableau_honneur' : ''
+}
+
+function virgule(v: number) {
+  return v.toFixed(2).replace('.', ',')
+}
+
+function rang(t: number) {
+  return t === 1 ? '1er' : `${t}e`
+}
+
+async function imageEnDataUrl(url: string): Promise<string | null> {
+  try {
+    const res = await fetch(url)
+    if (!res.ok) return null
+    const blob = await res.blob()
+    return await new Promise((resolve) => {
+      const r = new FileReader()
+      r.onloadend = () => resolve(typeof r.result === 'string' ? r.result : null)
+      r.onerror = () => resolve(null)
+      r.readAsDataURL(blob)
+    })
+  } catch {
+    return null
+  }
+}
+
+function formatImage(dataUrl: string) {
+  return dataUrl.startsWith('data:image/png') ? 'PNG' : 'JPEG'
+}
+
+async function pdfHonneur(d: Pv, laureats: Laureat[]) {
+  const { jsPDF } = await chargerPdf()
+  const doc: any = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' })
+  const e = d.etablissement
+  const armoirie = e.armoirie_url ? await imageEnDataUrl(e.armoirie_url) : null
+
+  for (let i = 0; i < laureats.length; i++) {
+    const l = laureats[i]
+    if (i > 0) doc.addPage()
+
+    // Cadres orange et vert
+    doc.setDrawColor(232, 130, 30)
+    doc.setLineWidth(1.6)
+    doc.rect(6, 6, 285, 198)
+    doc.setDrawColor(27, 127, 91)
+    doc.setLineWidth(1.2)
+    doc.rect(10, 10, 277, 190)
+
+    // En-tête gauche
+    doc.setTextColor(0)
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(8)
+    doc.text(MINISTERE_1, 16, 19)
+    doc.text(MINISTERE_2, 16, 23)
+    if (e.dren) doc.text(`DRENA ${e.dren.replace(/^DRENAET?\s*/i, '')}`, 16, 30)
+    doc.text(e.nom, 16, 36)
+
+    // En-tête droite
+    doc.text("REPUBLIQUE DE COTE D'IVOIRE", 281, 19, { align: 'right' })
+    doc.setFont('helvetica', 'italic')
+    doc.text('Union - Discipline - Travail', 281, 23, { align: 'right' })
+    if (armoirie) {
+      try { doc.addImage(armoirie, formatImage(armoirie), 263, 27, 18, 18) } catch { /* image ignorée */ }
+    }
+
+    // Photo de l'élève (centre)
+    doc.setDrawColor(150)
+    doc.setLineWidth(0.3)
+    doc.rect(133.5, 15, 30, 36)
+    if (l.photo) {
+      const img = await imageEnDataUrl(l.photo)
+      if (img) {
+        try { doc.addImage(img, formatImage(img), 133.5, 15, 30, 36) } catch { /* photo ignorée */ }
+      }
+    }
+
+    // Titre
+    doc.setFont('times', 'bold')
+    doc.setFontSize(38)
+    doc.setTextColor(184, 144, 43)
+    doc.text("Tableau d'honneur", 148.5, 74, { align: 'center' })
+    doc.setDrawColor(184, 144, 43)
+    doc.setLineWidth(0.6)
+    doc.line(95, 79, 202, 79)
+
+    // Corps
+    doc.setTextColor(0)
+    doc.setFont('times', 'normal')
+    doc.setFontSize(16)
+    doc.text("L'élève", 148.5, 94, { align: 'center' })
+    doc.setFont('times', 'bold')
+    doc.setFontSize(22)
+    doc.text(`${l.nom} ${l.prenom}`.toUpperCase(), 148.5, 104, { align: 'center' })
+    doc.setFont('times', 'normal')
+    doc.setFontSize(15)
+    doc.text(
+      `${l.matricule ? `Matricule ${l.matricule}, ` : ''}en classe de ${d.classe.nom}`,
+      148.5, 113, { align: 'center' },
+    )
+    const inscrit = /^f/i.test(l.sexe.trim()) ? 'inscrite' : /^(m|g)/i.test(l.sexe.trim()) ? 'inscrit' : 'inscrit(e)'
+    doc.text(`ayant obtenu une moyenne de ${virgule(l.moyenne)} est ${inscrit} au`, 148.5, 122, { align: 'center' })
+    doc.setFont('times', 'bold')
+    doc.setFontSize(20)
+    doc.text(LIBELLE_MENTION[l.mention] || "Tableau d'Honneur", 148.5, 133, { align: 'center' })
+    doc.setFont('times', 'normal')
+    doc.setFontSize(15)
+    doc.text(
+      `pour sa bonne conduite et son travail durant le ${rang(d.trimestre)} trimestre de l'année scolaire ${d.annee_scolaire}.`,
+      148.5, 143, { align: 'center', maxWidth: 250 },
+    )
+
+    // Signature
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(10)
+    doc.text(`Fait à ${e.ville || '............'}, le ${d.date_edition}`, 275, 166, { align: 'right' })
+    doc.setFont('helvetica', 'bold')
+    doc.text((e.signataire_titre || "Le Chef d'établissement").toUpperCase(), 275, 172, { align: 'right' })
+    doc.text((e.signataire_nom || '').toUpperCase(), 275, 190, { align: 'right' })
+  }
+
+  doc.save(`Tableau-honneur-${d.classe.nom}-T${d.trimestre}.pdf`)
+}
+
+function ListeHonneur({ laureats, chargement }: { laureats: Laureat[]; chargement: boolean }) {
+  if (chargement) return <p className="text-sm text-gray-500">Recherche des élèves méritants…</p>
+  if (laureats.length === 0)
+    return (
+      <p className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
+        Aucun élève n'a une moyenne de 12 ou plus ce trimestre.
+      </p>
+    )
+  return (
+    <div>
+      <p className="mb-2 text-xs text-gray-600">
+        {laureats.length} élève(s) au Tableau d'honneur. Un certificat par élève sera généré dans le PDF.
+      </p>
+      <table className="w-full border-collapse">
+        <thead>
+          <tr>
+            <th className={th}>N°</th>
+            <th className={th}>Matricule</th>
+            <th className={th}>Nom et prénoms</th>
+            <th className={th}>Moyenne</th>
+            <th className={th}>Mention</th>
+          </tr>
+        </thead>
+        <tbody>
+          {laureats.map((l, i) => (
+            <tr key={l.id}>
+              <td className={cell + ' text-center'}>{i + 1}</td>
+              <td className={cell}>{l.matricule}</td>
+              <td className={cell}>{l.nom} {l.prenom}</td>
+              <td className={cell + ' text-center'}>{virgule(l.moyenne)}</td>
+              <td className={cell}>{LIBELLE_MENTION[l.mention]}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 /* ---------------------------- Page ---------------------------- */
 
 export default function ConseilDeClassePage() {
   const params = useParams()
   const classeId = String(params?.classeId || '')
   const [trimestre, setTrimestre] = useState(1)
-  const [onglet, setOnglet] = useState<'pv' | 'fiche'>('pv')
+  const [onglet, setOnglet] = useState<'pv' | 'fiche' | 'honneur'>('pv')
   const [data, setData] = useState<Pv | null>(null)
   const [chargement, setChargement] = useState(true)
   const [erreur, setErreur] = useState<string | null>(null)
   const [export_, setExport] = useState(false)
+  const [laureats, setLaureats] = useState<Laureat[]>([])
+  const [chargementH, setChargementH] = useState(true)
+
+  // Élèves au Tableau d'honneur : mention enregistrée au conseil, sinon calculée (12 / 14 / 16)
+  useEffect(() => {
+    setChargementH(true)
+    Promise.all([
+      fetch(`/api/bulletins/matrice?classeId=${classeId}&trimestre=${trimestre}`, { cache: 'no-store' }).then((r) => r.json()),
+      fetch(`/api/cloture?classeId=${classeId}&trimestre=${trimestre}`, { cache: 'no-store' }).then((r) => r.json()),
+      fetch(`/api/cloture/entete?classeId=${classeId}`, { cache: 'no-store' }).then((r) => r.json()),
+    ])
+      .then(([jm, jc, je]) => {
+        const mentions = new Map<string, { mention: string; nonClasse: boolean }>(
+          (jc.eleves ?? []).map((x: any) => [x.id, { mention: x.mention || '', nonClasse: !!x.nonClasse }]),
+        )
+        const liste: Laureat[] = []
+        for (const l of jm.lignes ?? []) {
+          const info = mentions.get(l.id)
+          if (!info || info.nonClasse || typeof l.moyenne !== 'number') continue
+          const mention = info.mention || mentionCalculee(l.moyenne)
+          if (!mention.startsWith('tableau_honneur')) continue
+          liste.push({
+            id: l.id, matricule: l.matricule || '', nom: l.nom || '', prenom: l.prenom || '',
+            moyenne: l.moyenne, mention,
+            sexe: String(je.sexes?.[l.id] ?? ''), photo: je.photos?.[l.id] ?? null,
+          })
+        }
+        liste.sort((a, b) => b.moyenne - a.moyenne)
+        setLaureats(liste)
+      })
+      .catch(() => setLaureats([]))
+      .finally(() => setChargementH(false))
+  }, [trimestre, classeId])
 
   useEffect(() => {
     setChargement(true)
@@ -694,13 +910,14 @@ export default function ConseilDeClassePage() {
     setExport(true)
     try {
       if (onglet === 'pv') await pdfPv(data)
+      else if (onglet === 'honneur') await pdfHonneur(data, laureats)
       else await pdfFiche(data)
     } finally {
       setExport(false)
     }
   }
 
-  const vide = data && data.disciplines.length === 0
+  const vide = onglet === 'honneur' ? false : data && data.disciplines.length === 0
 
   return (
     <div className="mx-auto max-w-4xl p-3 sm:p-6">
@@ -746,23 +963,33 @@ export default function ConseilDeClassePage() {
           Fiche statistique
         </button>
         <button
+          onClick={() => setOnglet('honneur')}
+          className={`rounded px-3 py-1.5 text-sm ${
+            onglet === 'honneur' ? 'text-white' : 'border border-gray-300 bg-white text-gray-700'
+          }`}
+          style={onglet === 'honneur' ? { background: '#C9962B' } : undefined}
+        >
+          Tableau d'honneur
+        </button>
+        <button
           onClick={exporter}
-          disabled={!data || !!vide || export_}
+          disabled={!data || !!vide || export_ || (onglet === 'honneur' && laureats.length === 0)}
           className="ml-auto rounded px-3 py-1.5 text-sm text-white disabled:opacity-40"
           style={{ background: '#0B3D2E' }}
         >
-          {export_ ? 'Génération…' : 'Télécharger PDF'}
+          {export_ ? 'Génération…' : onglet === 'honneur' ? 'Télécharger les certificats' : 'Télécharger PDF'}
         </button>
       </div>
 
       {chargement && <p className="text-sm text-gray-500">Calcul en cours…</p>}
       {erreur && <p className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-700">{erreur}</p>}
-      {!chargement && vide && (
+      {onglet !== 'honneur' && !chargement && vide && (
         <p className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
           Aucune note saisie pour ce trimestre dans cette classe : rien à afficher.
         </p>
       )}
-      {!chargement && data && !vide && (onglet === 'pv' ? <PvSimple d={data} /> : <FicheStats d={data} />)}
+      {onglet === 'honneur' && <ListeHonneur laureats={laureats} chargement={chargementH} />}
+      {onglet !== 'honneur' && !chargement && data && !vide && (onglet === 'pv' ? <PvSimple d={data} /> : <FicheStats d={data} />)}
     </div>
   )
 }

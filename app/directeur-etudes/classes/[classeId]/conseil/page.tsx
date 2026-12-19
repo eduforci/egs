@@ -432,7 +432,6 @@ function FicheStats({ d }: { d: Pv }) {
     </div>
   )
 }
-
 /* ---------------------------- PDF ---------------------------- */
 
 async function chargerPdf() {
@@ -660,7 +659,6 @@ async function pdfFiche(d: Pv) {
   signaturePdf(doc, d, doc.lastAutoTable.finalY + 10)
   doc.save(`Fiche-conseil-${d.classe.nom}-T${d.trimestre}.pdf`)
 }
-
 /* ---------------------- Tableau d'honneur ---------------------- */
 
 type Laureat = {
@@ -926,22 +924,51 @@ function BlocMajors({
 }) {
   const [res, setRes] = useState<Record<string, MajorRes | null>>({})
   const [calcul, setCalcul] = useState<string | null>(null)
+  const [avancement, setAvancement] = useState('')
   const pret = signataire.nom.trim().length > 0
 
   useEffect(() => { setRes({}) }, [trimestre, classeId])
 
+  async function appel(params: string) {
+    const r = await fetch(`/api/directeur-etudes/majors?classeId=${classeId}&trimestre=${trimestre}&${params}`, { cache: 'no-store' })
+    const texte = await r.text()
+    let j: any
+    try { j = JSON.parse(texte) } catch { throw new Error('Le serveur a mis trop de temps à répondre. Réessaie.') }
+    if (!r.ok) throw new Error(j.error || 'Calcul impossible.')
+    return j
+  }
+
+  // Le calcul se fait classe par classe pour rester rapide
   async function calculer(portee: 'classe' | 'niveau' | 'ecole') {
     setCalcul(portee)
     setErreurM(null)
+    setAvancement('')
     try {
-      const r = await fetch(`/api/directeur-etudes/majors?classeId=${classeId}&trimestre=${trimestre}&portee=${portee}`, { cache: 'no-store' })
-      const j = await r.json()
-      if (!r.ok) throw new Error(j.error || 'Calcul impossible.')
-      setRes((x) => ({ ...x, [portee]: j as MajorRes }))
+      const { libelle, classes } = await appel(`portee=${portee}&etape=classes`)
+      let meilleurs: Laureat[] = []
+      let maxi = -1
+      let nbEleves = 0
+      for (let i = 0; i < classes.length; i++) {
+        setAvancement(`Classe ${i + 1} sur ${classes.length} : ${classes[i].nom}`)
+        let essai = 0
+        let j: any
+        while (true) {
+          try { j = await appel(`portee=${portee}&cible=${classes[i].id}`); break } catch (e) {
+            if (++essai >= 2) throw e
+          }
+        }
+        nbEleves += j.nb
+        for (const t of j.top as Laureat[]) {
+          if (t.moyenne > maxi + 0.005) { maxi = t.moyenne; meilleurs = [t] }
+          else if (Math.abs(t.moyenne - maxi) <= 0.005) meilleurs.push(t)
+        }
+      }
+      setRes((x) => ({ ...x, [portee]: { portee, libelle, nbEleves, nbClasses: classes.length, majors: meilleurs.slice(0, 5) } }))
     } catch (e) {
       setErreurM(e instanceof Error ? e.message : 'Erreur inconnue')
     } finally {
       setCalcul(null)
+      setAvancement('')
     }
   }
 
@@ -971,7 +998,7 @@ function BlocMajors({
               </button>
             </div>
             {calcul === b.cle && b.cle !== 'classe' && (
-              <p className="mt-2 text-xs text-gray-500">Calcul des moyennes de toutes les classes concernées, cela peut prendre une à deux minutes…</p>
+              <p className="mt-2 text-xs text-gray-500">{avancement || 'Préparation…'}</p>
             )}
             {r && r.majors.length === 0 && <p className="mt-2 text-xs text-amber-700">Aucune moyenne disponible pour ce trimestre.</p>}
             {r && r.majors.map((m) => (
@@ -997,7 +1024,6 @@ function BlocMajors({
     </div>
   )
 }
-
 /* ---------------------------- Page ---------------------------- */
 
 export default function ConseilDeClassePage() {

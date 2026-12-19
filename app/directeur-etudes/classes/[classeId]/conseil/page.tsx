@@ -1,8 +1,7 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ChangeEvent } from 'react'
 import { useParams } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
 
 type Disc = {
   discipline: string
@@ -660,7 +659,6 @@ async function pdfFiche(d: Pv) {
   signaturePdf(doc, d, doc.lastAutoTable.finalY + 10)
   doc.save(`Fiche-conseil-${d.classe.nom}-T${d.trimestre}.pdf`)
 }
-
 /* ---------------------- Tableau d'honneur ---------------------- */
 
 type Laureat = {
@@ -715,6 +713,7 @@ async function imageEnDataUrl(url: string): Promise<string | null> {
     return null
   }
 }
+
 function formatImage(dataUrl: string) {
   return dataUrl.startsWith('data:image/png') ? 'PNG' : 'JPEG'
 }
@@ -909,284 +908,82 @@ function ListeHonneur({
     </div>
   )
 }
-
-type MajorRes = { portee: string; libelle: string; nbEleves: number; nbClasses: number; majors: Laureat[] }
-
-function BlocMajors({
-  d, trimestre, signataire, enCours, onCertificat, classeId, setErreurM,
+function FormulaireMajor({
+  d, signataire, enCours, onCertificat,
 }: {
   d: Pv
-  trimestre: number
   signataire: { nom: string; titre: string }
   enCours: string | null
-  onCertificat: (l: Laureat, portee: 'classe' | 'niveau' | 'ecole', libelle: string) => void
-  classeId: string
-  setErreurM: (m: string | null) => void
+  onCertificat: (l: Laureat, portee: 'niveau' | 'ecole', libelle: string) => void
 }) {
-  const [res, setRes] = useState<Record<string, MajorRes | null>>({})
-  const [calcul, setCalcul] = useState<string | null>(null)
-  const [avancement, setAvancement] = useState('')
-  const pret = signataire.nom.trim().length > 0
+  const [nom, setNom] = useState('')
+  const [matricule, setMatricule] = useState('')
+  const [classe, setClasse] = useState('')
+  const [niveau, setNiveau] = useState(d.classe.niveau || '')
+  const [moyenne, setMoyenne] = useState('')
+  const [sexe, setSexe] = useState('')
+  const [photo, setPhoto] = useState<string | null>(null)
+  const pret = signataire.nom.trim().length > 0 && nom.trim().length > 0
+  const champ = 'w-full rounded border px-2 py-2 text-sm'
 
-  useEffect(() => { setRes({}) }, [trimestre, classeId])
-
-  async function appel(params: string) {
-    const r = await fetch(`/api/directeur-etudes/majors?classeId=${classeId}&trimestre=${trimestre}&${params}`, { cache: 'no-store' })
-    const texte = await r.text()
-    let j: any
-    try { j = JSON.parse(texte) } catch { throw new Error('Le serveur a mis trop de temps à répondre. Réessaie.') }
-    if (!r.ok) throw new Error(j.error || 'Calcul impossible.')
-    return j
+  function choisirPhoto(ev: ChangeEvent<HTMLInputElement>) {
+    const f = ev.target.files?.[0]
+    if (!f) return
+    const r = new FileReader()
+    r.onloadend = () => setPhoto(typeof r.result === 'string' ? r.result : null)
+    r.readAsDataURL(f)
   }
 
-  // Le calcul se fait classe par classe pour rester rapide
-  async function calculer(portee: 'classe' | 'niveau' | 'ecole') {
-    setCalcul(portee)
-    setErreurM(null)
-    setAvancement('')
-    try {
-      const { libelle, classes } = await appel(`portee=${portee}&etape=classes`)
-      if (!Array.isArray(classes)) throw new Error("Le fichier route.ts des majors n'est pas à jour sur GitHub. Utilise plutôt « Choisir l'élève moi-même » ci-dessous.")
-      let meilleurs: Laureat[] = []
-      let maxi = -1
-      let nbEleves = 0
-      for (let i = 0; i < classes.length; i++) {
-        setAvancement(`Classe ${i + 1} sur ${classes.length} : ${classes[i].nom}`)
-        let essai = 0
-        let j: any
-        while (true) {
-          try { j = await appel(`portee=${portee}&cible=${classes[i].id}`); break } catch (e) {
-            if (++essai >= 2) throw e
-          }
-        }
-        nbEleves += j.nb
-        for (const t of j.top as Laureat[]) {
-          if (t.moyenne > maxi + 0.005) { maxi = t.moyenne; meilleurs = [t] }
-          else if (Math.abs(t.moyenne - maxi) <= 0.005) meilleurs.push(t)
-        }
-      }
-      setRes((x) => ({ ...x, [portee]: { portee, libelle, nbEleves, nbClasses: classes.length, majors: meilleurs.slice(0, 5) } }))
-    } catch (e) {
-      setErreurM(e instanceof Error ? e.message : 'Erreur inconnue')
-    } finally {
-      setCalcul(null)
-      setAvancement('')
-    }
-  }
-
-  const blocs: { cle: 'classe' | 'niveau' | 'ecole'; titre: string; aide: string }[] = [
-    { cle: 'niveau', titre: 'Major du niveau', aide: `${d.classe.niveau || 'niveau non renseigné'} : toutes les classes du niveau` },
-    { cle: 'ecole', titre: "Major de l'école", aide: 'toutes les classes' },
-  ]
-
-  return (
-    <div className="space-y-3">
-      {blocs.map((b) => {
-        const r = res[b.cle]
-        return (
-          <div key={b.cle} className="rounded border border-gray-300 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <p className="text-sm font-semibold">{b.titre}</p>
-                <p className="text-xs text-gray-500">{b.aide}</p>
-              </div>
-              <button
-                onClick={() => calculer(b.cle)}
-                disabled={calcul !== null}
-                className="rounded px-3 py-1.5 text-xs text-white disabled:opacity-40"
-                style={{ background: '#C9962B' }}
-              >
-                {calcul === b.cle ? 'Calcul…' : r ? 'Recalculer' : 'Chercher le major'}
-              </button>
-            </div>
-            {calcul === b.cle && b.cle !== 'classe' && (
-              <p className="mt-2 text-xs text-gray-500">{avancement || 'Préparation…'}</p>
-            )}
-            {r && r.majors.length === 0 && <p className="mt-2 text-xs text-amber-700">Aucune moyenne disponible pour ce trimestre.</p>}
-            {r && r.majors.map((m) => (
-              <div key={m.id} className="mt-2 flex items-center justify-between gap-2 border-t pt-2 text-sm">
-                <div>
-                  <p className="font-medium">{m.nom} {m.prenom}</p>
-                  <p className="text-xs text-gray-500">{m.classe} · {m.matricule} · moyenne {virgule(m.moyenne)}</p>
-                  <p className="text-[10px] text-gray-400">{r.nbEleves} élèves classés dans {r.nbClasses} classe(s)</p>
-                </div>
-                <button
-                  onClick={() => onCertificat(m, b.cle, r.libelle)}
-                  disabled={!pret || enCours !== null}
-                  className="rounded px-2 py-1 text-xs text-white disabled:opacity-40"
-                  style={{ background: '#0B3D2E' }}
-                >
-                  {enCours === `${b.cle}-${m.id}` ? '…' : 'Certificat'}
-                </button>
-              </div>
-            ))}
-          </div>
-        )
-      })}
-    </div>
-  )
-}
-
-function ChoixManuel({
-  d, classeId, trimestre, signataire, enCours, onCertificat, setErreurM,
-}: {
-  d: Pv
-  classeId: string
-  trimestre: number
-  signataire: { nom: string; titre: string }
-  enCours: string | null
-  onCertificat: (l: Laureat, portee: 'classe' | 'niveau' | 'ecole', libelle: string) => void
-  setErreurM: (m: string | null) => void
-}) {
-  const [type, setType] = useState<'niveau' | 'ecole'>('niveau')
-  const [classes, setClasses] = useState<{ id: string; nom: string; niveau: string | null }[]>([])
-  const [choix, setChoix] = useState('')
-  const [eleves, setEleves] = useState<Laureat[]>([])
-  const [chargement, setChargement] = useState(false)
-  const [recherche, setRecherche] = useState('')
-  const [trouves, setTrouves] = useState<{ id: string; matricule: string; nom: string; prenom: string; classeId: string; classe: string }[]>([])
-  const [seul, setSeul] = useState<string | null>(null)
-  const pret = signataire.nom.trim().length > 0
-
-  // Recherche par nom, prénom ou matricule (après une courte pause de frappe)
-  useEffect(() => {
-    const q = recherche.trim()
-    if (q.length < 2) { setTrouves([]); return }
-    const t = setTimeout(async () => {
-      try {
-        const r = await fetch(`/api/directeur-etudes/eleves-recherche?classeId=${classeId}&q=${encodeURIComponent(q)}`, { cache: 'no-store' })
-        const j = await r.json()
-        setTrouves(Array.isArray(j.resultats) ? j.resultats : [])
-      } catch { setTrouves([]) }
-    }, 350)
-    return () => clearTimeout(t)
-  }, [recherche, classeId])
-
-  useEffect(() => {
-    const supabase = createClient()
-    ;(async () => {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) return
-      const { data: profil } = await supabase.from('profiles').select('etablissement_id').eq('id', user.id).single()
-      if (!profil) return
-      const { data } = await supabase.from('classes').select('id, nom, niveau')
-        .eq('etablissement_id', profil.etablissement_id).eq('annee_scolaire', d.annee_scolaire).order('nom')
-      setClasses((data ?? []) as any[])
-    })()
-  }, [d.annee_scolaire])
-
-  const visibles = classes.filter((c) => type === 'ecole' || c.niveau === d.classe.niveau)
-
-  useEffect(() => { setChoix(''); setEleves([]); setSeul(null) }, [type, trimestre])
-
-  async function ouvrir(id: string, eleveId: string | null = null) {
-    setChoix(id)
-    setSeul(eleveId)
-    setEleves([])
-    if (!id) return
-    setChargement(true)
-    setErreurM(null)
-    try {
-      const [rm, re] = await Promise.all([
-        fetch(`/api/bulletins/matrice?classeId=${id}&trimestre=${trimestre}`, { cache: 'no-store' }),
-        fetch(`/api/cloture/entete?classeId=${id}`, { cache: 'no-store' }),
-      ])
-      const jm = await rm.json()
-      const je = await re.json().catch(() => ({}))
-      if (!rm.ok) throw new Error(jm.error || 'Calcul des moyennes impossible.')
-      const nom = classes.find((c) => c.id === id)?.nom ?? ''
-      const liste: Laureat[] = (jm.lignes ?? [])
-        .filter((l: any) => typeof l.moyenne === 'number')
-        .map((l: any) => ({
-          id: l.id, matricule: l.matricule || '', nom: l.nom || '', prenom: l.prenom || '',
-          moyenne: l.moyenne, mention: '', sexe: String(je.sexes?.[l.id] ?? ''), photo: je.photos?.[l.id] ?? null, classe: nom,
-        }))
-        .sort((a: Laureat, b: Laureat) => b.moyenne - a.moyenne)
-      setEleves(liste)
-    } catch (e) {
-      setErreurM(e instanceof Error ? e.message : 'Erreur inconnue')
-    } finally {
-      setChargement(false)
+  function eleve(): Laureat {
+    const m = parseFloat(moyenne.replace(',', '.'))
+    return {
+      id: 'manuel', matricule: matricule.trim(), nom: nom.trim(), prenom: '',
+      moyenne: isNaN(m) ? NaN : m, mention: '', sexe, photo, classe: classe.trim(),
     }
   }
 
   return (
-    <div className="mt-4 rounded border border-gray-300 p-3">
-      <p className="text-sm font-semibold">Choisir l'élève moi-même</p>
-      <p className="mb-2 text-xs text-gray-500">
-        Ouvre une classe : les élèves sont classés par moyenne, du meilleur au moins bon. Touche « Certificat » sur l'élève voulu.
-      </p>
-      <input
-        value={recherche}
-        onChange={(ev) => setRecherche(ev.target.value)}
-        placeholder="Chercher un élève : nom, prénom ou matricule"
-        className="mb-2 w-full rounded border px-2 py-2 text-sm"
-      />
-      {trouves.length > 0 && (
-        <div className="mb-2 max-h-56 overflow-y-auto rounded border">
-          {trouves.map((t) => (
-            <button
-              key={t.id}
-              onClick={() => { ouvrir(t.classeId, t.id); setTrouves([]); setRecherche('') }}
-              className="block w-full border-t px-2 py-2 text-left text-sm first:border-t-0 hover:bg-gray-50"
-            >
-              {t.nom} {t.prenom}
-              <span className="ml-2 text-xs text-gray-500">{t.classe} · {t.matricule}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="mb-2 flex gap-4 text-sm">
-        <label className="flex items-center gap-1">
-          <input type="radio" checked={type === 'niveau'} onChange={() => setType('niveau')} />
-          Major du niveau ({d.classe.niveau || '—'})
-        </label>
-        <label className="flex items-center gap-1">
-          <input type="radio" checked={type === 'ecole'} onChange={() => setType('ecole')} />
-          Major de l'école
-        </label>
-      </div>
-      <select value={choix} onChange={(ev) => ouvrir(ev.target.value, null)} className="mb-2 w-full rounded border px-2 py-2 text-sm">
-        <option value="">— Choisir une classe —</option>
-        {visibles.map((c) => <option key={c.id} value={c.id}>{c.nom}</option>)}
-        {choix && !visibles.some((c) => c.id === choix) && (
-          <option value={choix}>{classes.find((c) => c.id === choix)?.nom ?? 'Classe choisie'}</option>
-        )}
+    <div className="mt-4 space-y-2 rounded border border-gray-300 p-3">
+      <p className="text-sm font-semibold">Écrire les informations de l'élève</p>
+      <p className="text-xs text-gray-500">Tu écris toi-même les informations : rien n'est calculé. Seul le nom est obligatoire.</p>
+      <input value={nom} onChange={(ev) => setNom(ev.target.value)} placeholder="Nom et prénoms de l'élève" className={champ} />
+      <input value={matricule} onChange={(ev) => setMatricule(ev.target.value)} placeholder="Matricule (facultatif)" className={champ} />
+      <input value={classe} onChange={(ev) => setClasse(ev.target.value)} placeholder="Classe (facultatif, ex. 3ème 1)" className={champ} />
+      <input value={niveau} onChange={(ev) => setNiveau(ev.target.value)} placeholder="Niveau (ex. 3ème)" className={champ} />
+      <input value={moyenne} onChange={(ev) => setMoyenne(ev.target.value)} placeholder="Moyenne (facultatif, ex. 16,75)" inputMode="decimal" className={champ} />
+      <select value={sexe} onChange={(ev) => setSexe(ev.target.value)} className={champ}>
+        <option value="">Garçon ou fille (pour « déclaré(e) »)</option>
+        <option value="m">Garçon</option>
+        <option value="f">Fille</option>
       </select>
-      {chargement && <p className="text-xs text-gray-500">Calcul des moyennes de la classe…</p>}
-      {!chargement && choix && eleves.length === 0 && <p className="text-xs text-amber-700">Aucune moyenne pour cette classe ce trimestre.</p>}
-      {seul && eleves.length > 0 && (
-        <button onClick={() => setSeul(null)} className="mb-2 text-xs text-blue-600 underline">Voir toute la classe</button>
-      )}
-      {eleves.length > 0 && (
-        <table className="w-full border-collapse">
-          <thead>
-            <tr><th className={th}>Rang</th><th className={th}>Nom et prénoms</th><th className={th}>Moy.</th><th className={th}></th></tr>
-          </thead>
-          <tbody>
-            {eleves.map((l, i) => ({ l, i })).filter(({ l }) => !seul || l.id === seul).map(({ l, i }) => (
-              <tr key={l.id}>
-                <td className={cell + ' text-center'}>{i + 1}</td>
-                <td className={cell}>{l.nom} {l.prenom}<div className="text-[10px] text-gray-500">{l.matricule}</div></td>
-                <td className={cell + ' text-center'}>{virgule(l.moyenne)}</td>
-                <td className={cell + ' text-center'}>
-                  <button
-                    onClick={() => onCertificat(l, type, type === 'niveau' ? (d.classe.niveau || '') : "Toute l'école")}
-                    disabled={!pret || enCours !== null}
-                    className="rounded px-2 py-1 text-xs text-white disabled:opacity-40"
-                    style={{ background: '#0B3D2E' }}
-                  >
-                    {enCours === `${type}-${l.id}` ? '…' : 'Certificat'}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+      <div>
+        <label className="mb-1 block text-xs text-gray-600">Photo de l'élève (facultatif)</label>
+        <input type="file" accept="image/*" onChange={choisirPhoto} className="text-xs" />
+        {photo && <button onClick={() => setPhoto(null)} className="ml-2 text-xs text-red-600 underline">Retirer</button>}
+      </div>
+      {!pret && <p className="text-xs text-red-600">Écris le nom de l'élève et celui du signataire pour imprimer.</p>}
+      <div className="grid grid-cols-1 gap-2 pt-1">
+        <button
+          onClick={() => onCertificat(eleve(), 'niveau', niveau.trim())}
+          disabled={!pret || enCours !== null || !niveau.trim()}
+          className="rounded px-3 py-2 text-sm text-white disabled:opacity-40"
+          style={{ background: '#0B3D2E' }}
+        >
+          {enCours === 'niveau-manuel' ? '…' : 'Imprimer le certificat Major du niveau'}
+        </button>
+        <button
+          onClick={() => onCertificat(eleve(), 'ecole', "Toute l'école")}
+          disabled={!pret || enCours !== null}
+          className="rounded px-3 py-2 text-sm text-white disabled:opacity-40"
+          style={{ background: '#C9962B' }}
+        >
+          {enCours === 'ecole-manuel' ? '…' : "Imprimer le certificat Major de l'école"}
+        </button>
+      </div>
     </div>
   )
 }
+
 /* ---------------------------- Page ---------------------------- */
 
 export default function ConseilDeClassePage() {
@@ -1202,7 +999,6 @@ export default function ConseilDeClassePage() {
   const [chargementH, setChargementH] = useState(true)
   const [signataire, setSignataire] = useState({ nom: '', titre: '' })
   const [enCours, setEnCours] = useState<string | null>(null)
-  const [erreurM, setErreurM] = useState<string | null>(null)
   const [avecClasse, setAvecClasse] = useState(false)
 
   // Pré-remplit le signataire avec celui de l'établissement (modifiable avant chaque certificat)
@@ -1221,10 +1017,9 @@ export default function ConseilDeClassePage() {
     try {
       const nivTxt = portee === 'classe' ? 'de la classe' : portee === 'niveau' ? `du niveau ${libelle}` : "de l'école"
       const dist = portee === 'classe' ? 'MAJOR DE LA CLASSE' : portee === 'niveau' ? `MAJOR DU NIVEAU ${libelle.toUpperCase()}${avecClasse && l.classe ? ` - ${l.classe.toUpperCase()}` : ''}` : "MAJOR DE L'ÉCOLE"
-      const eleve = { ...l, classe: avecClasse ? l.classe : '' }
-      await pdfHonneur(data, [eleve], signataire, {
+      await pdfHonneur(data, [l], signataire, {
         titre: 'Certificat de Major',
-        ligne1: (x, sf) => `ayant obtenu la meilleure moyenne ${nivTxt} : ${virgule(x.moyenne)}, est déclaré${sf}`,
+        ligne1: (x, sf) => `ayant obtenu la meilleure moyenne ${nivTxt}${isNaN(x.moyenne) ? '' : ` : ${virgule(x.moyenne)}`}, est déclaré${sf}`,
         distinction: dist,
         fin: `pour son excellent travail et sa bonne conduite durant le ${rang(data.trimestre)} trimestre de l'année scolaire ${data.annee_scolaire}.`,
       })
@@ -1397,17 +1192,9 @@ export default function ConseilDeClassePage() {
           <PanneauSignataire signataire={signataire} setSignataire={setSignataire} armoirie={!!data.etablissement.armoirie_url} />
           <label className="mb-3 flex items-center gap-2 text-sm">
             <input type="checkbox" checked={avecClasse} onChange={(ev) => setAvecClasse(ev.target.checked)} />
-            Ajouter aussi la classe de l'élève sur le certificat
+            Écrire aussi la classe dans le titre du certificat (niveau)
           </label>
-          {erreurM && <p className="mb-2 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-700">{erreurM}</p>}
-          <BlocMajors
-            d={data} trimestre={trimestre} signataire={signataire} enCours={enCours}
-            onCertificat={certificatMajor} classeId={classeId} setErreurM={setErreurM}
-          />
-          <ChoixManuel
-            d={data} classeId={classeId} trimestre={trimestre} signataire={signataire} enCours={enCours}
-            onCertificat={certificatMajor} setErreurM={setErreurM}
-          />
+          <FormulaireMajor d={data} signataire={signataire} enCours={enCours} onCertificat={certificatMajor} />
         </div>
       )}
       {onglet !== 'honneur' && onglet !== 'majors' && !chargement && data && !vide && (onglet === 'pv' ? <PvSimple d={data} /> : <FicheStats d={data} />)}

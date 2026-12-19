@@ -1,0 +1,67 @@
+import { NextResponse } from 'next/server';
+import { createClient as createServerClient } from '@/lib/supabase/server';
+import { createClient as createAdminClient } from '@supabase/supabase-js';
+
+export const dynamic = 'force-dynamic';
+
+const ROLES = ['administration', 'chef', 'directeur', 'directeur_etudes', 'super_admin'];
+
+// Recherche d'un élève de l'école par nom, prénom ou matricule (année de la classe de référence).
+export async function GET(req: Request) {
+  const url = new URL(req.url);
+  const q = (url.searchParams.get('q') || '').trim();
+  const classeId = url.searchParams.get('classeId') || '';
+  if (q.length < 2 || !classeId) return NextResponse.json({ resultats: [] });
+
+  const supabase = await createServerClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ error: 'Non authentifié.' }, { status: 401 });
+  const { data: profil } = await supabase.from('profiles').select('role, etablissement_id').eq('id', user.id).single();
+  if (!profil || !ROLES.includes(String(profil.role)))
+    return NextResponse.json({ error: "Accès réservé à la direction de l'école." }, { status: 403 });
+
+  const admin = createAdminClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+
+  const { data: ref } = await admin.from('classes').select('etablissement_id, annee_scolaire').eq('id', classeId).single();
+  if (!ref) return NextResponse.json({ error: 'Classe introuvable.' }, { status: 404 });
+  if (profil.role !== 'super_admin' && ref.etablissement_id !== profil.etablissement_id)
+    return NextResponse.json({ error: 'Accès refusé.' }, { status: 403 });
+  const etab = ref.etablissement_id as string;
+
+  const mots = q.split(/\s+/).map((m) => m.replace(/[,()%*\\]/g, '')).filter(Boolean).slice(0, 4);
+  if (mots.length === 0) return NextResponse.json({ resultats: [] });
+
+  // Par matricule
+  const ids = new Set<string>();
+  const rm = await admin.from('eleves').select('id').eq('etablissement_id', etab).ilike('matricule', `%${mots[0]}%`).limit(20);
+  (rm.data ?? []).forEach((e: any) => ids.add(e.id));
+
+  // Par nom ou prénom (tous les mots doivent correspondre)
+  let qp = admin.from('profiles').select('id').eq('etablissement_id', etab);
+  for (const m of mots) qp = qp.or(`nom.ilike.%${m}%,prenom.ilike.%${m}%`);
+  const rp = await qp.limit(40);
+  (rp.data ?? []).forEach((p: any) => ids.add(p.id));
+  if (ids.size === 0) return NextResponse.json({ resultats: [] });
+
+  const { data: eleves } = await admin.from('eleves').select('id, matricule, classe_id')
+    .in('id', Array.from(ids)).eq('etablissement_id', etab);
+  const classeIds = Array.from(new Set((eleves ?? []).map((e: any) => e.classe_id as string)));
+  const { data: classes } = classeIds.length
+    ? await admin.from('classes').select('id, nom, annee_scolaire').in('id', classeIds)
+    : { data: [] as any[] };
+  const cl = new Map((classes ?? []).map((c: any) => [c.id, c]));
+  const gardes = (eleves ?? []).filter((e: any) => cl.get(e.classe_id)?.annee_scolaire === ref.annee_scolaire).slice(0, 15);
+  const { data: noms } = gardes.length
+    ? await admin.from('profiles').select('id, nom, prenom').in('id', gardes.map((e: any) => e.id))
+    : { data: [] as any[] };
+  const pn = new Map((noms ?? []).map((p: any) => [p.id, p]));
+
+  return NextResponse.json({
+    resultats: gardes.map((e: any) => ({
+      id: e.id, matricule: e.matricule ?? '', nom: pn.get(e.id)?.nom ?? '', prenom: pn.get(e.id)?.prenom ?? '',
+      classeId: e.classe_id, classe: cl.get(e.classe_id)?.nom ?? '',
+    })),
+  });
+}

@@ -672,6 +672,14 @@ type Laureat = {
   mention: string
   sexe: string
   photo: string | null
+  classe?: string
+}
+
+type CertCfg = {
+  titre: string
+  ligne1: (l: Laureat, sf: string) => string
+  distinction: string
+  fin: string
 }
 
 const LIBELLE_MENTION: Record<string, string> = {
@@ -712,11 +720,12 @@ function formatImage(dataUrl: string) {
   return dataUrl.startsWith('data:image/png') ? 'PNG' : 'JPEG'
 }
 
-async function pdfHonneur(d: Pv, laureats: Laureat[], signataire: { nom: string; titre: string }) {
+async function pdfHonneur(d: Pv, laureats: Laureat[], signataire: { nom: string; titre: string }, cfg?: CertCfg) {
   const { jsPDF } = await chargerPdf()
   const doc: any = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' })
   const e = d.etablissement
   const armoirie = e.armoirie_url ? await imageEnDataUrl(e.armoirie_url) : null
+  const fin0 = `pour sa bonne conduite et son travail durant le ${rang(d.trimestre)} trimestre de l'année scolaire ${d.annee_scolaire}.`
 
   for (let i = 0; i < laureats.length; i++) {
     const l = laureats[i]
@@ -762,7 +771,13 @@ async function pdfHonneur(d: Pv, laureats: Laureat[], signataire: { nom: string;
     doc.setFont('times', 'bold')
     doc.setFontSize(38)
     doc.setTextColor(184, 144, 43)
-    doc.text("Tableau d'honneur", 148.5, 74, { align: 'center' })
+    const c: CertCfg = cfg ?? {
+      titre: "Tableau d'honneur",
+      ligne1: (x, sf) => `ayant obtenu une moyenne de ${virgule(x.moyenne)} est inscrit${sf} au`,
+      distinction: LIBELLE_MENTION[l.mention] || "Tableau d'Honneur",
+      fin: fin0,
+    }
+    doc.text(c.titre, 148.5, 74, { align: 'center' })
     doc.setDrawColor(184, 144, 43)
     doc.setLineWidth(0.6)
     doc.line(95, 79, 202, 79)
@@ -778,20 +793,17 @@ async function pdfHonneur(d: Pv, laureats: Laureat[], signataire: { nom: string;
     doc.setFont('times', 'normal')
     doc.setFontSize(15)
     doc.text(
-      `${l.matricule ? `Matricule ${l.matricule}, ` : ''}en classe de ${d.classe.nom}`,
+      [l.matricule ? `Matricule ${l.matricule}` : '', (cfg ? l.classe : l.classe || d.classe.nom) ? `en classe de ${cfg ? l.classe : l.classe || d.classe.nom}` : ''].filter(Boolean).join(', '),
       148.5, 113, { align: 'center' },
     )
-    const inscrit = /^f/i.test(l.sexe.trim()) ? 'inscrite' : /^(m|g)/i.test(l.sexe.trim()) ? 'inscrit' : 'inscrit(e)'
-    doc.text(`ayant obtenu une moyenne de ${virgule(l.moyenne)} est ${inscrit} au`, 148.5, 122, { align: 'center' })
+    const sf = /^f/i.test(l.sexe.trim()) ? 'e' : /^(m|g)/i.test(l.sexe.trim()) ? '' : '(e)'
+    doc.text(c.ligne1(l, sf), 148.5, 122, { align: 'center', maxWidth: 250 })
     doc.setFont('times', 'bold')
     doc.setFontSize(20)
-    doc.text(LIBELLE_MENTION[l.mention] || "Tableau d'Honneur", 148.5, 133, { align: 'center' })
+    doc.text(c.distinction, 148.5, 133, { align: 'center' })
     doc.setFont('times', 'normal')
     doc.setFontSize(15)
-    doc.text(
-      `pour sa bonne conduite et son travail durant le ${rang(d.trimestre)} trimestre de l'année scolaire ${d.annee_scolaire}.`,
-      148.5, 143, { align: 'center', maxWidth: 250 },
-    )
+    doc.text(c.fin, 148.5, 143, { align: 'center', maxWidth: 250 })
 
     // Signature
     doc.setFont('helvetica', 'normal')
@@ -802,8 +814,41 @@ async function pdfHonneur(d: Pv, laureats: Laureat[], signataire: { nom: string;
     doc.text(signataire.nom.toUpperCase(), 275, 190, { align: 'right' })
   }
 
-  const nomFichier = laureats.length === 1 ? `${laureats[0].nom}-${laureats[0].prenom}` : d.classe.nom
-  doc.save(`Tableau-honneur-${nomFichier}-T${d.trimestre}.pdf`.replace(/[^A-Za-z0-9._-]+/g, '-'))
+  const nomFichier = cfg ? `Major-${laureats[0].nom}-${laureats[0].prenom}` : laureats.length === 1 ? `${laureats[0].nom}-${laureats[0].prenom}` : d.classe.nom
+  doc.save(`${cfg ? '' : 'Tableau-honneur-'}${nomFichier}-T${d.trimestre}.pdf`.replace(/[^A-Za-z0-9._-]+/g, '-'))
+}
+
+function PanneauSignataire({
+  signataire, setSignataire, armoirie,
+}: {
+  signataire: { nom: string; titre: string }
+  setSignataire: (v: { nom: string; titre: string }) => void
+  armoirie: boolean
+}) {
+  const pret = signataire.nom.trim().length > 0
+  return (
+    <div className="mb-3 space-y-2 rounded border border-gray-300 bg-gray-50 p-3">
+        <p className="text-sm font-semibold">Qui signe les certificats ?</p>
+        <input
+          value={signataire.titre}
+          onChange={(ev) => setSignataire({ ...signataire, titre: ev.target.value })}
+          placeholder="Titre (ex. Le Principal, Le Proviseur, Le Directeur)"
+          className="w-full rounded border px-2 py-1.5 text-sm"
+        />
+        <input
+          value={signataire.nom}
+          onChange={(ev) => setSignataire({ ...signataire, nom: ev.target.value })}
+          placeholder="Nom du signataire (obligatoire)"
+          className="w-full rounded border px-2 py-1.5 text-sm"
+        />
+        {!pret && <p className="text-xs text-red-600">Écris le nom du signataire pour pouvoir générer un certificat.</p>}
+        {!armoirie && (
+          <p className="text-xs text-amber-700">
+            Les armoiries ne sont pas enregistrées : ajoute-les dans « Établissement » pour qu'elles s'affichent en haut à droite.
+          </p>
+        )}
+      </div>
+  )
 }
 
 function ListeHonneur({
@@ -827,27 +872,7 @@ function ListeHonneur({
   const pret = signataire.nom.trim().length > 0
   return (
     <div>
-      <div className="mb-3 space-y-2 rounded border border-gray-300 bg-gray-50 p-3">
-        <p className="text-sm font-semibold">Qui signe les certificats ?</p>
-        <input
-          value={signataire.titre}
-          onChange={(ev) => setSignataire({ ...signataire, titre: ev.target.value })}
-          placeholder="Titre (ex. Le Principal, Le Proviseur, Le Directeur)"
-          className="w-full rounded border px-2 py-1.5 text-sm"
-        />
-        <input
-          value={signataire.nom}
-          onChange={(ev) => setSignataire({ ...signataire, nom: ev.target.value })}
-          placeholder="Nom du signataire (obligatoire)"
-          className="w-full rounded border px-2 py-1.5 text-sm"
-        />
-        {!pret && <p className="text-xs text-red-600">Écris le nom du signataire pour pouvoir générer un certificat.</p>}
-        {!armoirie && (
-          <p className="text-xs text-amber-700">
-            Les armoiries ne sont pas enregistrées : ajoute-les dans « Établissement » pour qu'elles s'affichent en haut à droite.
-          </p>
-        )}
-      </div>
+      <PanneauSignataire signataire={signataire} setSignataire={setSignataire} armoirie={armoirie} />
       <p className="mb-2 text-xs text-gray-600">
         {laureats.length} élève(s) au Tableau d'honneur. Touche « Certificat » sur la ligne d'un élève pour obtenir son PDF.
       </p>
@@ -886,13 +911,100 @@ function ListeHonneur({
   )
 }
 
+type MajorRes = { portee: string; libelle: string; nbEleves: number; nbClasses: number; majors: Laureat[] }
+
+function BlocMajors({
+  d, trimestre, signataire, enCours, onCertificat, classeId, setErreurM,
+}: {
+  d: Pv
+  trimestre: number
+  signataire: { nom: string; titre: string }
+  enCours: string | null
+  onCertificat: (l: Laureat, portee: 'classe' | 'niveau' | 'ecole', libelle: string) => void
+  classeId: string
+  setErreurM: (m: string | null) => void
+}) {
+  const [res, setRes] = useState<Record<string, MajorRes | null>>({})
+  const [calcul, setCalcul] = useState<string | null>(null)
+  const pret = signataire.nom.trim().length > 0
+
+  useEffect(() => { setRes({}) }, [trimestre, classeId])
+
+  async function calculer(portee: 'classe' | 'niveau' | 'ecole') {
+    setCalcul(portee)
+    setErreurM(null)
+    try {
+      const r = await fetch(`/api/directeur-etudes/majors?classeId=${classeId}&trimestre=${trimestre}&portee=${portee}`, { cache: 'no-store' })
+      const j = await r.json()
+      if (!r.ok) throw new Error(j.error || 'Calcul impossible.')
+      setRes((x) => ({ ...x, [portee]: j as MajorRes }))
+    } catch (e) {
+      setErreurM(e instanceof Error ? e.message : 'Erreur inconnue')
+    } finally {
+      setCalcul(null)
+    }
+  }
+
+  const blocs: { cle: 'classe' | 'niveau' | 'ecole'; titre: string; aide: string }[] = [
+    { cle: 'niveau', titre: 'Major du niveau', aide: `${d.classe.niveau || 'niveau non renseigné'} : toutes les classes du niveau` },
+    { cle: 'ecole', titre: "Major de l'école", aide: 'toutes les classes' },
+  ]
+
+  return (
+    <div className="space-y-3">
+      {blocs.map((b) => {
+        const r = res[b.cle]
+        return (
+          <div key={b.cle} className="rounded border border-gray-300 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-semibold">{b.titre}</p>
+                <p className="text-xs text-gray-500">{b.aide}</p>
+              </div>
+              <button
+                onClick={() => calculer(b.cle)}
+                disabled={calcul !== null}
+                className="rounded px-3 py-1.5 text-xs text-white disabled:opacity-40"
+                style={{ background: '#C9962B' }}
+              >
+                {calcul === b.cle ? 'Calcul…' : r ? 'Recalculer' : 'Chercher le major'}
+              </button>
+            </div>
+            {calcul === b.cle && b.cle !== 'classe' && (
+              <p className="mt-2 text-xs text-gray-500">Calcul des moyennes de toutes les classes concernées, cela peut prendre une à deux minutes…</p>
+            )}
+            {r && r.majors.length === 0 && <p className="mt-2 text-xs text-amber-700">Aucune moyenne disponible pour ce trimestre.</p>}
+            {r && r.majors.map((m) => (
+              <div key={m.id} className="mt-2 flex items-center justify-between gap-2 border-t pt-2 text-sm">
+                <div>
+                  <p className="font-medium">{m.nom} {m.prenom}</p>
+                  <p className="text-xs text-gray-500">{m.classe} · {m.matricule} · moyenne {virgule(m.moyenne)}</p>
+                  <p className="text-[10px] text-gray-400">{r.nbEleves} élèves classés dans {r.nbClasses} classe(s)</p>
+                </div>
+                <button
+                  onClick={() => onCertificat(m, b.cle, r.libelle)}
+                  disabled={!pret || enCours !== null}
+                  className="rounded px-2 py-1 text-xs text-white disabled:opacity-40"
+                  style={{ background: '#0B3D2E' }}
+                >
+                  {enCours === `${b.cle}-${m.id}` ? '…' : 'Certificat'}
+                </button>
+              </div>
+            ))}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 /* ---------------------------- Page ---------------------------- */
 
 export default function ConseilDeClassePage() {
   const params = useParams()
   const classeId = String(params?.classeId || '')
   const [trimestre, setTrimestre] = useState(1)
-  const [onglet, setOnglet] = useState<'pv' | 'fiche' | 'honneur'>('pv')
+  const [onglet, setOnglet] = useState<'pv' | 'fiche' | 'honneur' | 'majors'>('pv')
   const [data, setData] = useState<Pv | null>(null)
   const [chargement, setChargement] = useState(true)
   const [erreur, setErreur] = useState<string | null>(null)
@@ -901,6 +1013,8 @@ export default function ConseilDeClassePage() {
   const [chargementH, setChargementH] = useState(true)
   const [signataire, setSignataire] = useState({ nom: '', titre: '' })
   const [enCours, setEnCours] = useState<string | null>(null)
+  const [erreurM, setErreurM] = useState<string | null>(null)
+  const [avecClasse, setAvecClasse] = useState(false)
 
   // Pré-remplit le signataire avec celui de l'établissement (modifiable avant chaque certificat)
   useEffect(() => {
@@ -911,6 +1025,24 @@ export default function ConseilDeClassePage() {
       }))
     }
   }, [data])
+
+  async function certificatMajor(l: Laureat, portee: 'classe' | 'niveau' | 'ecole', libelle: string) {
+    if (!data || !signataire.nom.trim()) return
+    setEnCours(`${portee}-${l.id}`)
+    try {
+      const nivTxt = portee === 'classe' ? 'de la classe' : portee === 'niveau' ? `du niveau ${libelle}` : "de l'école"
+      const dist = portee === 'classe' ? 'MAJOR DE LA CLASSE' : portee === 'niveau' ? `MAJOR DU NIVEAU ${libelle.toUpperCase()}${avecClasse && l.classe ? ` - ${l.classe.toUpperCase()}` : ''}` : "MAJOR DE L'ÉCOLE"
+      const eleve = { ...l, classe: avecClasse ? l.classe : '' }
+      await pdfHonneur(data, [eleve], signataire, {
+        titre: 'Certificat de Major',
+        ligne1: (x, sf) => `ayant obtenu la meilleure moyenne ${nivTxt} : ${virgule(x.moyenne)}, est déclaré${sf}`,
+        distinction: dist,
+        fin: `pour son excellent travail et sa bonne conduite durant le ${rang(data.trimestre)} trimestre de l'année scolaire ${data.annee_scolaire}.`,
+      })
+    } finally {
+      setEnCours(null)
+    }
+  }
 
   async function certificat(l: Laureat) {
     if (!data || !signataire.nom.trim()) return
@@ -1034,7 +1166,16 @@ export default function ConseilDeClassePage() {
         >
           Tableau d'honneur
         </button>
-        {onglet !== 'honneur' && <button
+        <button
+          onClick={() => setOnglet('majors')}
+          className={`rounded px-3 py-1.5 text-sm ${
+            onglet === 'majors' ? 'text-white' : 'border border-gray-300 bg-white text-gray-700'
+          }`}
+          style={onglet === 'majors' ? { background: '#C9962B' } : undefined}
+        >
+          Majors
+        </button>
+        {onglet !== 'honneur' && onglet !== 'majors' && <button
           onClick={exporter}
           disabled={!data || !!vide || export_}
           className="ml-auto rounded px-3 py-1.5 text-sm text-white disabled:opacity-40"
@@ -1046,7 +1187,7 @@ export default function ConseilDeClassePage() {
 
       {chargement && <p className="text-sm text-gray-500">Calcul en cours…</p>}
       {erreur && <p className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-700">{erreur}</p>}
-      {onglet !== 'honneur' && !chargement && vide && (
+      {onglet !== 'honneur' && onglet !== 'majors' && !chargement && vide && (
         <p className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
           Aucune note saisie pour ce trimestre dans cette classe : rien à afficher.
         </p>
@@ -1062,7 +1203,21 @@ export default function ConseilDeClassePage() {
           onCertificat={certificat}
         />
       )}
-      {onglet !== 'honneur' && !chargement && data && !vide && (onglet === 'pv' ? <PvSimple d={data} /> : <FicheStats d={data} />)}
+      {onglet === 'majors' && data && (
+        <div>
+          <PanneauSignataire signataire={signataire} setSignataire={setSignataire} armoirie={!!data.etablissement.armoirie_url} />
+          <label className="mb-3 flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={avecClasse} onChange={(ev) => setAvecClasse(ev.target.checked)} />
+            Ajouter aussi la classe de l'élève sur le certificat
+          </label>
+          {erreurM && <p className="mb-2 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-700">{erreurM}</p>}
+          <BlocMajors
+            d={data} trimestre={trimestre} signataire={signataire} enCours={enCours}
+            onCertificat={certificatMajor} classeId={classeId} setErreurM={setErreurM}
+          />
+        </div>
+      )}
+      {onglet !== 'honneur' && onglet !== 'majors' && !chargement && data && !vide && (onglet === 'pv' ? <PvSimple d={data} /> : <FicheStats d={data} />)}
     </div>
   )
 }

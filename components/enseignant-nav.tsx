@@ -14,6 +14,7 @@ const LIENS = [
     libelle: 'Cahier de texte',
     prefixes: ['/enseignant/cahier-texte'],
   },
+  { href: '/enseignant/devoirs', libelle: 'Devoirs', prefixes: ['/enseignant/devoirs'] },
   {
     href: '/enseignant/emploi-du-temps',
     libelle: 'Emploi du temps',

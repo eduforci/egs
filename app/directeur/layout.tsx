@@ -66,6 +66,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: 'Établissement', href: '/direction/etablissement', icon: '🏛️' },
       { label: 'Périodes (trimestres / semestres)', href: '/direction/periodes', icon: '🗓️' },
       { label: "Espaces de l'école", href: '/direction/structure', icon: '🧭' },
+      { label: 'Devoirs de niveau', href: '/direction/devoirs', icon: '📝' },
       { label: 'Examens', href: '/chef/examens', icon: '📝' },
       { label: 'Bulletins', href: '/chef/bulletins', icon: '📄' },
       { label: 'Bilan annuel par matière', href: '/impressions/bilan-annuel', icon: '🖨️' },

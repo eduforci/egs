@@ -100,33 +100,37 @@ export async function POST(request: NextRequest) {
     const cle = niveau.trim().toLowerCase();
     if (classeParNiveau.has(cle)) return classeParNiveau.get(cle)!;
 
-    const { data: classesExistantes } = await supabase
-      .from("classes")
-      .select("id, nom")
-      .eq("etablissement_id", etablissementId)
-      .ilike("niveau", niveau.trim())
-      .order("nom")
-      .limit(1);
-
-    if (classesExistantes && classesExistantes.length > 0) {
-      classeParNiveau.set(cle, classesExistantes[0].id);
-      return classesExistantes[0].id;
-    }
-
+    // Les élèves importés ne rejoignent jamais une vraie classe : ils vont dans
+    // une classe d'attente, puis on les répartit depuis la page « Répartir ».
     const { data: etab } = await supabase
       .from("etablissements")
       .select("annee_scolaire_active")
       .eq("id", etablissementId)
       .single();
+    const annee = etab?.annee_scolaire_active ?? "2025-2026";
+    const nomAttente = `${niveau.trim()} sans classe`;
+
+    const { data: classesAttente } = await supabase
+      .from("classes")
+      .select("id")
+      .eq("etablissement_id", etablissementId)
+      .eq("annee_scolaire", annee)
+      .ilike("nom", nomAttente)
+      .limit(1);
+
+    if (classesAttente && classesAttente.length > 0) {
+      classeParNiveau.set(cle, classesAttente[0].id);
+      return classesAttente[0].id;
+    }
 
     const { data: nouvelleClasse, error: classeError } = await admin
       .from("classes")
       .insert({
         etablissement_id: etablissementId,
-        nom: `${niveau.trim()} A`,
+        nom: nomAttente,
         niveau: niveau.trim(),
         cycle: determinerCycle(niveau),
-        annee_scolaire: etab?.annee_scolaire_active ?? "2025-2026",
+        annee_scolaire: annee,
       })
       .select("id")
       .single();
